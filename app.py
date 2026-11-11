@@ -1,26 +1,30 @@
 """
 Giao diện Dashboard Streamlit phân tích quan điểm sinh viên Trường Đại học CMC.
-Sử dụng mô hình PhoBERT đã fine-tune tại `model/cmc_phobert_sentiment`
-và tập dữ liệu thực tế `data/cmc_dataset_labeled.csv`.
+Sử dụng mô hình PhoBERT đã fine-tune tại `model/cmc_phobert_sentiment`,
+tập dữ liệu thực tế `data/cmc_dataset_labeled.csv`, kết hợp giao diện chủ đạo
+Xanh da trời (Sky Blue) và hiệu ứng 3D tương tác bằng Three.js (`assets/three_hero.html`).
 
 Cách chạy:
-    streamlit run app.py
+    python -m streamlit run app.py
 """
 
 from pathlib import Path
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+import streamlit.components.v1 as components
 
 from model.sentiment import DEFAULT_MODEL_DIR, PhoBERTSentimentAnalyzer
 
 BASE_DIR = Path(__file__).resolve().parent
 LABELED_DATA_PATH = BASE_DIR / "data" / "cmc_dataset_labeled.csv"
+CSS_PATH = BASE_DIR / "assets" / "style.css"
+THREE_HERO_PATH = BASE_DIR / "assets" / "three_hero.html"
 
 COLOR_MAP = {
-    "Tích cực": "#10B981",
-    "Bình thường": "#3B82F6",
-    "Tiêu cực": "#EF4444",
+    "Tích cực": "#10B981",     # Xanh ngọc tươi
+    "Bình thường": "#0EA5E9",  # Xanh da trời chủ đạo (Sky Blue)
+    "Tiêu cực": "#EF4444",     # Đỏ cảnh báo
 }
 
 st.set_page_config(
@@ -28,6 +32,24 @@ st.set_page_config(
     page_icon="🎓",
     layout="wide",
 )
+
+
+def inject_custom_theme_and_threejs(enable_3d_banner: bool = True) -> None:
+    """Nạp CSS chủ đạo Xanh da trời (`assets/style.css`) và Banner 3D Three.js (`assets/three_hero.html`)."""
+    if CSS_PATH.exists():
+        css_content = CSS_PATH.read_text(encoding="utf-8")
+        st.markdown(f"<style>{css_content}</style>", unsafe_allow_html=True)
+
+    if enable_3d_banner and THREE_HERO_PATH.exists():
+        three_html = THREE_HERO_PATH.read_text(encoding="utf-8")
+        components.html(three_html, height=222, scrolling=False)
+    else:
+        st.title("🎓 Hệ thống Phân tích Quan điểm Sinh viên Trường Đại học CMC")
+        st.caption(
+            "Mô hình: Fine-tuned PhoBERT (`model/cmc_phobert_sentiment`) | "
+            "Tiền xử lý: `data/teencode.json` + `underthesea` | "
+            "Dữ liệu: `data/cmc_dataset_labeled.csv`"
+        )
 
 
 @st.cache_resource(show_spinner="Đang nạp mô hình PhoBERT fine-tuned (model/cmc_phobert_sentiment)...")
@@ -170,7 +192,12 @@ def render_tab_dashboard(df: pd.DataFrame) -> None:
                 hole=0.42,
             )
             fig_pie.update_traces(textposition="inside", textinfo="percent+label+value")
-            fig_pie.update_layout(margin=dict(t=20, b=20, l=10, r=10), legend_title_text="Nhãn cảm xúc")
+            fig_pie.update_layout(
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                margin=dict(t=20, b=20, l=10, r=10),
+                legend_title_text="Nhãn cảm xúc",
+            )
             st.plotly_chart(fig_pie, use_container_width=True)
         else:
             st.warning("Không có dữ liệu phù hợp với điều kiện lọc hiện tại.")
@@ -194,7 +221,11 @@ def render_tab_dashboard(df: pd.DataFrame) -> None:
                 labels={"topic": "Chủ đề thảo luận", "count": "Số lượng", "label": "Nhãn cảm xúc"},
                 text_auto=True,
             )
-            fig_bar.update_layout(margin=dict(t=20, b=20, l=10, r=10))
+            fig_bar.update_layout(
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                margin=dict(t=20, b=20, l=10, r=10),
+            )
             st.plotly_chart(fig_bar, use_container_width=True)
         else:
             st.warning("Không có dữ liệu phù hợp với điều kiện lọc hiện tại.")
@@ -273,18 +304,18 @@ def render_tab_live_ai(analyzer: PhoBERTSentimentAnalyzer) -> None:
             st.markdown("##### 1️⃣ Văn bản sau khi chuẩn hóa `teencode.json` & tách từ `underthesea`")
             st.code(result.preprocessed_text, language="text")
 
-            badge_color = COLOR_MAP.get(result.label, "#3B82F6")
+            badge_color = COLOR_MAP.get(result.label, "#0EA5E9")
             st.markdown(
                 f"""
                 ##### 2️⃣ Kết quả dự đoán từ `cmc_phobert_sentiment`
-                <div style="padding: 16px 20px; border-radius: 10px; background-color: {badge_color}20; border-left: 6px solid {badge_color}; margin-top: 8px;">
+                <div style="padding: 16px 20px; border-radius: 12px; background-color: rgba(255, 255, 255, 0.88); border: 1px solid {badge_color}55; border-left: 6px solid {badge_color}; margin-top: 8px; box-shadow: 0 6px 18px rgba(2, 132, 199, 0.10);">
                     <div style="font-size: 1.4rem; font-weight: 800; color: {badge_color};">
                         Nhãn cảm xúc: {result.label}
                     </div>
-                    <div style="margin-top: 6px; font-size: 1.05rem;">
+                    <div style="margin-top: 6px; font-size: 1.05rem; color: #0c4a6e;">
                         Độ tự tin (Confidence Score): <b>{result.confidence_percent:.2f}%</b>
                     </div>
-                    <div style="margin-top: 4px; font-size: 0.85rem; opacity: 0.8;">
+                    <div style="margin-top: 4px; font-size: 0.85rem; color: #0369a1; opacity: 0.85;">
                         Engine: {result.backend}
                     </div>
                 </div>
@@ -311,6 +342,8 @@ def render_tab_live_ai(analyzer: PhoBERTSentimentAnalyzer) -> None:
                 text_auto=".2f",
             )
             fig_prob.update_layout(
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
                 showlegend=False,
                 height=240,
                 margin=dict(l=10, r=10, t=10, b=10),
@@ -319,20 +352,16 @@ def render_tab_live_ai(analyzer: PhoBERTSentimentAnalyzer) -> None:
 
 
 def main() -> None:
-    st.title("🎓 Hệ thống Phân tích Quan điểm Sinh viên Trường Đại học CMC")
-    st.caption(
-        "Mô hình: Fine-tuned PhoBERT (`model/cmc_phobert_sentiment`) | "
-        "Tiền xử lý: `data/teencode.json` + `underthesea` | "
-        "Dữ liệu: `data/cmc_dataset_labeled.csv`"
-    )
-
     # Load model 1 lần duy nhất qua @st.cache_resource
     analyzer = load_phobert_analyzer()
     df = load_labeled_dataset(LABELED_DATA_PATH)
 
     with st.sidebar:
+        st.header("🎨 Giao diện & Hiệu ứng")
+        enable_3d = st.toggle("✨ Bật hiệu ứng 3D Three.js", value=True)
+        st.divider()
         st.header("🤖 Thông tin Mô hình")
-        st.success(f"**Engine đang chạy:**\n{analyzer.backend_status}")
+        st.info(f"**Engine đang chạy:**\n{analyzer.backend_status}")
         st.markdown(
             f"""
             - **Đường dẫn model:** `model/cmc_phobert_sentiment`
@@ -345,6 +374,8 @@ def main() -> None:
               - 🔴 `Tiêu cực` (ID: 0)
             """
         )
+
+    inject_custom_theme_and_threejs(enable_3d_banner=enable_3d)
 
     tab1, tab2 = st.tabs(
         [

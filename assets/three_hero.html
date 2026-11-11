@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      overflow: hidden;
+      background: transparent;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+    .hero-wrapper {
+      position: relative;
+      width: 100%;
+      height: 210px;
+      border-radius: 18px;
+      overflow: hidden;
+      background: linear-gradient(135deg, #0369a1 0%, #0284c7 38%, #0ea5e9 72%, #38bdf8 100%);
+      box-shadow: 0 12px 32px rgba(2, 132, 199, 0.28);
+      border: 1px solid rgba(186, 230, 253, 0.45);
+    }
+    #three-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+    .hero-overlay {
+      position: relative;
+      z-index: 2;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      padding: 24px 34px;
+      background: radial-gradient(circle at 20% 50%, rgba(3, 105, 161, 0.35) 0%, transparent 70%);
+      color: #ffffff;
+      pointer-events: none;
+    }
+    .badge-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .ai-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.3px;
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.38);
+      backdrop-filter: blur(8px);
+      color: #f0f9ff;
+    }
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #7dd3fc;
+      box-shadow: 0 0 10px #7dd3fc;
+      animation: pulse 1.8s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.35); opacity: 0.65; }
+    }
+    .hero-title {
+      font-size: 28px;
+      font-weight: 800;
+      line-height: 1.25;
+      text-shadow: 0 4px 16px rgba(3, 105, 161, 0.45);
+      margin-bottom: 8px;
+    }
+    .hero-subtitle {
+      font-size: 14.5px;
+      color: #e0f2fe;
+      max-width: 780px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="hero-wrapper" id="hero-container">
+    <canvas id="three-canvas"></canvas>
+    <div class="hero-overlay">
+      <div class="badge-row">
+        <span class="ai-badge"><span class="pulse-dot"></span> AI-NATIVE UNIVERSITY • CMC</span>
+        <span class="ai-badge">⚡ Fine-tuned PhoBERT-v2</span>
+        <span class="ai-badge">🌐 Three.js 3D Interactive</span>
+      </div>
+      <div class="hero-title">🎓 Hệ thống Phân tích Quan điểm Sinh viên Đại học CMC</div>
+      <div class="hero-subtitle">
+        Pipeline: Cào dữ liệu Mạng xã hội &rarr; Chuẩn hóa Teencode &amp; Tách từ Underthesea &rarr; Suy luận Cảm xúc với <b>cmc_phobert_sentiment</b>
+      </div>
+    </div>
+  </div>
+
+  <!-- Thư viện Three.js (WebGL 3D) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
+  <script>
+    (function () {
+      const container = document.getElementById('hero-container');
+      const canvas = document.getElementById('three-canvas');
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(
+        60,
+        container.clientWidth / container.clientHeight,
+        0.1,
+        1000
+      );
+      camera.position.z = 38;
+
+      const renderer = new THREE.WebGLRenderer({
+        canvas: canvas,
+        alpha: true,
+        antialias: true
+      });
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+      // Tạo hệ thống hạt 3D màu xanh da trời - trắng ánh sáng (Sky Blue Particles)
+      const particleCount = 130;
+      const positions = new Float32Array(particleCount * 3);
+      const velocities = [];
+
+      for (let i = 0; i < particleCount; i++) {
+        positions[i * 3] = (Math.random() - 0.5) * 95;
+        positions[i * 3 + 1] = (Math.random() - 0.5) * 32;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * 28;
+        velocities.push({
+          vx: (Math.random() - 0.5) * 0.06,
+          vy: (Math.random() - 0.5) * 0.06,
+          vz: (Math.random() - 0.5) * 0.04
+        });
+      }
+
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+      const material = new THREE.PointsMaterial({
+        color: 0xe0f2fe,
+        size: 1.15,
+        transparent: true,
+        opacity: 0.88
+      });
+
+      const particles = new THREE.Points(geometry, material);
+      scene.add(particles);
+
+      // Tạo khối cầu lưới 3D đại diện cho mạng nơ-ron AI bên phải Banner
+      const sphereGeo = new THREE.IcosahedronGeometry(11, 2);
+      const sphereMat = new THREE.MeshBasicMaterial({
+        color: 0xbae6fd,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.28
+      });
+      const aiSphere = new THREE.Mesh(sphereGeo, sphereMat);
+      aiSphere.position.set(26, 0, -4);
+      scene.add(aiSphere);
+
+      // Tương tác di chuột
+      let mouseX = 0;
+      let mouseY = 0;
+      container.addEventListener('mousemove', (e) => {
+        const rect = container.getBoundingClientRect();
+        mouseX = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+        mouseY = -((e.clientY - rect.top) / rect.height - 0.5) * 2;
+      });
+
+      function animate() {
+        requestAnimationFrame(animate);
+
+        // Chuyển động hạt sóng 3D
+        const posArr = geometry.attributes.position.array;
+        for (let i = 0; i < particleCount; i++) {
+          posArr[i * 3] += velocities[i].vx;
+          posArr[i * 3 + 1] += velocities[i].vy;
+          posArr[i * 3 + 2] += velocities[i].vz;
+
+          if (Math.abs(posArr[i * 3]) > 48) velocities[i].vx *= -1;
+          if (Math.abs(posArr[i * 3 + 1]) > 16) velocities[i].vy *= -1;
+          if (Math.abs(posArr[i * 3 + 2]) > 14) velocities[i].vz *= -1;
+        }
+        geometry.attributes.position.needsUpdate = true;
+
+        // Xoay nhẹ quả cầu AI & phản hồi theo chuột
+        aiSphere.rotation.y += 0.0045;
+        aiSphere.rotation.x += 0.0025;
+        particles.rotation.y += (mouseX * 0.18 - particles.rotation.y) * 0.05;
+        particles.rotation.x += (mouseY * 0.12 - particles.rotation.x) * 0.05;
+
+        renderer.render(scene, camera);
+      }
+      animate();
+
+      window.addEventListener('resize', () => {
+        camera.aspect = container.clientWidth / container.clientHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(container.clientWidth, container.clientHeight);
+      });
+    })();
+  </script>
+</body>
+</html>
+
