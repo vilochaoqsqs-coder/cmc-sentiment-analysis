@@ -270,10 +270,13 @@ def render_tab_live_ai(analyzer: PhoBERTSentimentAnalyzer) -> None:
     sample_options = [
         "Tự nhập nội dung bất kỳ...",
         "CSVC trường mik xịn sò thực sự, phòng lab máy cấu hình cao học AI mượt lun!",
-        "Web dkmh sáng nay lag quá, quay đều từ sáng ko đk đc môn nào hết huhu",
+        "Giao hàng không những không nhanh mà còn vỡ nát hết cả hộp bên trong.",
+        "Đóng gói kỹ nhưng máy quá tệ bật không lên nguồn.",
+        "Tư vấn nhiệt tình cơ mà áo bị rách một đường dài ở cổ.",
+        "Tuyệt vời quá cơ, đặt màu đen giao màu hồng.",
+        "Hàng xịn đến mức giặt 1 lần đã phai màu loang lổ.",
+        "Giảng viên giảng bài khá hay tuy nhiên lúc sinh viên nhắn hỏi lại bị lơ đẹp.",
         "Cho mik hỏi lịch thi cuối kỳ học phần Toán rời rạc xem ở đâu z mn?",
-        "Event chào tân sv của các clb tối qua cháy quá trời, âm thanh ánh sáng đỉnh của chóp!",
-        "Bãi gửi xe giờ cao điểm hơi chật, lấy xe ra mất khá nhiều thời gian.",
     ]
     chosen_sample = st.selectbox("💡 Chọn nhanh câu mẫu để thử nghiệm:", sample_options)
 
