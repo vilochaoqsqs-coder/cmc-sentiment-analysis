@@ -371,6 +371,25 @@ class PhoBERTSentimentAnalyzer:
         return res.label, res.confidence_percent, res.preprocessed_text
 
 
+_GLOBAL_ANALYZER: Optional[PhoBERTSentimentAnalyzer] = None
+
+
+def predict_sentiment(text: str) -> Tuple[str, float]:
+    """
+    Hàm tiện ích dự đoán nhanh cảm xúc trả về `(label, confidence)`
+    sử dụng singleton `PhoBERTSentimentAnalyzer` (`model/cmc_phobert_sentiment`).
+    """
+    global _GLOBAL_ANALYZER
+    if _GLOBAL_ANALYZER is None:
+        _GLOBAL_ANALYZER = PhoBERTSentimentAnalyzer(
+            model_name_or_path=DEFAULT_MODEL_DIR,
+            use_pretrained_backbone=True,
+        )
+    res = _GLOBAL_ANALYZER.predict(text)
+    return res.label, res.confidence
+
+
+
 if __name__ == "__main__":
     analyzer = PhoBERTSentimentAnalyzer(model_name_or_path=DEFAULT_MODEL_DIR)
     print("Engine:", analyzer.backend_status)

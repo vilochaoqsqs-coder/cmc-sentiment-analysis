@@ -18,6 +18,9 @@ __pycache__/
 venv/
 env/
 
+# File biến môi trường chứa API Token bảo mật
+.env
+
 # IDE & OS files
 .vscode/
 .idea/

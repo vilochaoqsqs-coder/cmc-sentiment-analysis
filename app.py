@@ -8,12 +8,14 @@ Cách chạy:
     python -m streamlit run app.py
 """
 
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 import streamlit.components.v1 as components
 
+from crawler.daily_pipeline import run_daily_update
 from model.sentiment import DEFAULT_MODEL_DIR, PhoBERTSentimentAnalyzer
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -21,10 +23,18 @@ LABELED_DATA_PATH = BASE_DIR / "data" / "cmc_dataset_labeled.csv"
 CSS_PATH = BASE_DIR / "assets" / "style.css"
 THREE_HERO_PATH = BASE_DIR / "assets" / "three_hero.html"
 
+VN_TZ = timezone(timedelta(hours=7))
+
 COLOR_MAP = {
     "Tích cực": "#10B981",     # Xanh ngọc tươi
     "Bình thường": "#0EA5E9",  # Xanh da trời chủ đạo (Sky Blue)
     "Tiêu cực": "#EF4444",     # Đỏ cảnh báo
+}
+
+SENTIMENT_META = {
+    "Tích cực": {"emoji": "😊", "desc": "Không khí thảo luận tích cực, hào hứng và ủng hộ."},
+    "Bình thường": {"emoji": "😐", "desc": "Thảo luận mang tính hỏi đáp, chia sẻ thông tin trung lập."},
+    "Tiêu cực": {"emoji": "😟", "desc": "Xuất hiện nhiều phàn nàn, bức xúc hoặc lo lắng cần chú ý."},
 }
 
 st.set_page_config(
@@ -354,6 +364,224 @@ def render_tab_live_ai(analyzer: PhoBERTSentimentAnalyzer) -> None:
             st.plotly_chart(fig_prob, use_container_width=True)
 
 
+def render_tab_today_sentiment(df: pd.DataFrame) -> None:
+    """Hiển thị Tab 3: Phân tích Quan điểm Sinh viên Hôm nay (Tích cực / Bình thường / Tiêu cực)."""
+    today_vn = datetime.now(VN_TZ).date()
+    st.subheader(f"📅 Phân tích Quan điểm Sinh viên Hôm nay ({today_vn.strftime('%d/%m/%Y')})")
+
+    if df.empty or "time" not in df.columns:
+        st.warning("Chưa có dữ liệu thời gian để phân tích theo ngày.")
+        return
+
+    time_df = df.copy()
+    parsed_dt = pd.to_datetime(time_df["time"], errors="coerce", utc=True)
+    time_df["local_dt"] = parsed_dt.dt.tz_convert(VN_TZ)
+    time_df = time_df.dropna(subset=["local_dt"]).copy()
+
+    if time_df.empty:
+        st.warning("Không có bản ghi nào có định dạng thời gian hợp lệ.")
+        return
+
+    time_df["local_date"] = time_df["local_dt"].dt.date
+    time_df["local_hour"] = time_df["local_dt"].dt.hour
+
+    ctrl_col1, ctrl_col2 = st.columns([1.2, 2.8])
+    with ctrl_col1:
+        selected_date = st.date_input(
+            "📆 Chọn ngày phân tích (giờ Việt Nam UTC+7):",
+            value=today_vn,
+        )
+    with ctrl_col2:
+        type_choice = st.radio(
+            "Lọc loại nội dung:",
+            ["Tất cả", "📝 Chỉ Bài đăng (post)", "💬 Chỉ Bình luận (comment)"],
+            horizontal=True,
+        )
+
+    day_df = time_df[time_df["local_date"] == selected_date].copy()
+    if type_choice == "📝 Chỉ Bài đăng (post)":
+        day_df = day_df[day_df["type"] == "post"]
+    elif type_choice == "💬 Chỉ Bình luận (comment)":
+        day_df = day_df[day_df["type"] == "comment"]
+
+    is_today = selected_date == today_vn
+    date_label = "hôm nay" if is_today else f"ngày {selected_date.strftime('%d/%m/%Y')}"
+
+    if day_df.empty:
+        latest_date = time_df["local_date"].max()
+        st.info(
+            f"ℹ️ Chưa có bài viết hoặc bình luận nào được ghi nhận cho **{date_label}** "
+            f"({selected_date.strftime('%d/%m/%Y')}).\n\n"
+            f"- Bạn có thể bấm **🔄 Cập nhật bài viết mới ngay** ở thanh bên trái để cào dữ liệu mới nhất.\n"
+            f"- Ngày gần nhất có dữ liệu trong hệ thống là **{latest_date.strftime('%d/%m/%Y')}** "
+            f"(bạn có thể chọn ngày này ở ô lịch phía trên)."
+        )
+        return
+
+    total_day = len(day_df)
+    pos_cnt = int((day_df["label"] == "Tích cực").sum())
+    neu_cnt = int((day_df["label"] == "Bình thường").sum())
+    neg_cnt = int((day_df["label"] == "Tiêu cực").sum())
+
+    pos_pct = pos_cnt / total_day * 100
+    neu_pct = neu_cnt / total_day * 100
+    neg_pct = neg_cnt / total_day * 100
+    net_score = (pos_cnt - neg_cnt) / total_day * 100
+
+    counts = {"Tích cực": pos_cnt, "Bình thường": neu_cnt, "Tiêu cực": neg_cnt}
+    max_cnt = max(counts.values())
+    top_labels = [lbl for lbl, cnt in counts.items() if cnt == max_cnt]
+
+    if len(top_labels) == 1:
+        dominant_label = top_labels[0]
+        verdict_color = COLOR_MAP[dominant_label]
+        verdict_emoji = SENTIMENT_META[dominant_label]["emoji"]
+        verdict_desc = SENTIMENT_META[dominant_label]["desc"]
+        verdict_title = f"Quan điểm chủ đạo {date_label}: {dominant_label}"
+    else:
+        verdict_color = "#0EA5E9"
+        verdict_emoji = "⚖️"
+        verdict_title = f"Quan điểm {date_label}: Cân bằng ({' & '.join(top_labels)})"
+        verdict_desc = "Tỷ lệ các nhóm cảm xúc đang ngang nhau, chưa có xu hướng áp đảo rõ rệt."
+
+    # --- THẺ KẾT LUẬN CHỦ ĐẠO ---
+    st.markdown(
+        f"""
+        <div style="padding: 18px 22px; border-radius: 14px; background: rgba(255, 255, 255, 0.90); border: 1px solid {verdict_color}55; border-left: 7px solid {verdict_color}; box-shadow: 0 8px 22px rgba(2, 132, 199, 0.10); margin-bottom: 16px;">
+            <div style="font-size: 1.45rem; font-weight: 800; color: {verdict_color};">
+                {verdict_emoji} {verdict_title}
+            </div>
+            <div style="margin-top: 6px; font-size: 1rem; color: #0c4a6e;">
+                {verdict_desc}
+            </div>
+            <div style="margin-top: 10px; font-size: 0.95rem; color: #0369a1;">
+                <b>Tỷ lệ:</b> 🟢 Tích cực <b>{pos_pct:.1f}%</b> ({pos_cnt}) &nbsp;|&nbsp;
+                🔵 Bình thường <b>{neu_pct:.1f}%</b> ({neu_cnt}) &nbsp;|&nbsp;
+                🔴 Tiêu cực <b>{neg_pct:.1f}%</b> ({neg_cnt}) &nbsp;|&nbsp;
+                📈 Chỉ số cảm xúc ròng (Net Sentiment): <b>{net_score:+.1f}%</b>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # --- KPI TRONG NGÀY ---
+    post_cnt = int((day_df["type"] == "post").sum())
+    cmt_cnt = int((day_df["type"] == "comment").sum())
+    k1, k2, k3, k4, k5 = st.columns(5)
+    k1.metric("📊 Tổng thảo luận", f"{total_day:,}", f"{post_cnt} posts | {cmt_cnt} comments")
+    k2.metric("😊 Tích cực", f"{pos_cnt:,}", f"{pos_pct:.1f}%")
+    k3.metric("😐 Bình thường", f"{neu_cnt:,}", f"{neu_pct:.1f}%")
+    k4.metric("😟 Tiêu cực", f"{neg_cnt:,}", f"{neg_pct:.1f}%")
+    k5.metric("👍 Tổng lượt thích", f"{int(day_df['likes'].sum()):,}", f"TB {day_df['likes'].mean():.1f}/bài")
+
+    st.divider()
+
+    # --- BIỂU ĐỒ TRONG NGÀY ---
+    c1, c2 = st.columns([1, 1.4])
+    with c1:
+        st.markdown(f"##### 🥧 Tỷ lệ quan điểm {date_label}")
+        pie_df = (
+            day_df["label"]
+            .value_counts()
+            .reindex(["Tích cực", "Bình thường", "Tiêu cực"], fill_value=0)
+            .reset_index()
+        )
+        pie_df.columns = ["label", "count"]
+        pie_df = pie_df[pie_df["count"] > 0]
+        fig_pie = px.pie(
+            pie_df,
+            names="label",
+            values="count",
+            color="label",
+            color_discrete_map=COLOR_MAP,
+            hole=0.45,
+        )
+        fig_pie.update_traces(textposition="inside", textinfo="percent+label+value")
+        fig_pie.update_layout(
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            margin=dict(t=15, b=15, l=10, r=10),
+        )
+        st.plotly_chart(fig_pie, use_container_width=True)
+
+    with c2:
+        st.markdown(f"##### ⏰ Diễn biến quan điểm theo giờ ({selected_date.strftime('%d/%m/%Y')})")
+        hourly_df = (
+            day_df.groupby(["local_hour", "label"])
+            .size()
+            .reset_index(name="count")
+        )
+        hourly_df["Giờ"] = hourly_df["local_hour"].apply(lambda h: f"{h:02d}:00")
+        fig_hour = px.bar(
+            hourly_df,
+            x="Giờ",
+            y="count",
+            color="label",
+            barmode="stack",
+            color_discrete_map=COLOR_MAP,
+            category_orders={"label": ["Tích cực", "Bình thường", "Tiêu cực"]},
+            labels={"Giờ": "Khung giờ (VN)", "count": "Số lượng", "label": "Quan điểm"},
+            text_auto=True,
+        )
+        fig_hour.update_layout(
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(0,0,0,0)",
+            margin=dict(t=15, b=15, l=10, r=10),
+        )
+        st.plotly_chart(fig_hour, use_container_width=True)
+
+    st.markdown(f"##### 🏷️ Chủ đề nổi bật {date_label}")
+    topic_day_df = (
+        day_df.groupby(["topic", "label"])
+        .size()
+        .reset_index(name="count")
+    )
+    fig_topic = px.bar(
+        topic_day_df,
+        x="topic",
+        y="count",
+        color="label",
+        barmode="group",
+        color_discrete_map=COLOR_MAP,
+        category_orders={"label": ["Tích cực", "Bình thường", "Tiêu cực"]},
+        labels={"topic": "Chủ đề", "count": "Số lượng", "label": "Quan điểm"},
+        text_auto=True,
+    )
+    fig_topic.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        margin=dict(t=15, b=15, l=10, r=10),
+    )
+    st.plotly_chart(fig_topic, use_container_width=True)
+
+    st.divider()
+
+    # --- DANH SÁCH CHI TIẾT TRONG NGÀY ---
+    st.markdown(f"##### 📋 Chi tiết bài viết & bình luận {date_label} ({total_day:,} bản ghi)")
+    table_df = day_df.sort_values("local_dt", ascending=False).copy()
+    table_df["giờ_vn"] = table_df["local_dt"].dt.strftime("%H:%M:%S")
+    if "confidence" in table_df.columns:
+        table_df["confidence"] = (table_df["confidence"] * 100).round(2).astype(str) + "%"
+
+    show_cols = [c for c in ["giờ_vn", "type", "topic", "content", "likes", "label", "confidence"] if c in table_df.columns]
+    st.dataframe(
+        table_df[show_cols],
+        use_container_width=True,
+        hide_index=True,
+        height=380,
+        column_config={
+            "giờ_vn": st.column_config.TextColumn("Giờ (VN)"),
+            "type": st.column_config.TextColumn("Loại"),
+            "topic": st.column_config.TextColumn("Chủ đề"),
+            "content": st.column_config.TextColumn("Nội dung", width="large"),
+            "likes": st.column_config.NumberColumn("Lượt thích"),
+            "label": st.column_config.TextColumn("Quan điểm"),
+            "confidence": st.column_config.TextColumn("Độ tự tin"),
+        },
+    )
+
+
 def main() -> None:
     # Load model 1 lần duy nhất qua @st.cache_resource
     analyzer = load_phobert_analyzer()
@@ -362,6 +590,26 @@ def main() -> None:
     with st.sidebar:
         st.header("🎨 Giao diện & Hiệu ứng")
         enable_3d = st.toggle("✨ Bật hiệu ứng 3D Three.js", value=True)
+        st.divider()
+
+        st.header("🔄 Tự động Cập nhật Dữ liệu")
+        st.caption(
+            "Kết nối Apify (`facebook-groups-scraper`) cào 9 bài đăng mới nhất kèm bình luận, "
+            "lọc trùng và gán nhãn trực tiếp bằng mô hình `cmc_phobert_sentiment`."
+        )
+        if st.button("🔄 Cập nhật bài viết mới ngay", type="primary", use_container_width=True):
+            with st.spinner("Đang cào bài viết mới từ Facebook Group & phân tích bằng PhoBERT..."):
+                try:
+                    new_count = run_daily_update(analyzer=analyzer)
+                    load_labeled_dataset.clear()
+                    df = load_labeled_dataset(LABELED_DATA_PATH)
+                    if new_count > 0:
+                        st.success(f"🎉 Đã cào và cập nhật thêm {new_count} bài viết/bình luận mới!")
+                    else:
+                        st.info("ℹ️ Không có bài viết/bình luận mới nào (dữ liệu đã là mới nhất).")
+                except Exception as exc:
+                    st.error(f"⚠️ Lỗi khi cập nhật dữ liệu: {exc}")
+
         st.divider()
         st.header("🤖 Thông tin Mô hình")
         st.info(f"**Engine đang chạy:**\n{analyzer.backend_status}")
@@ -380,10 +628,11 @@ def main() -> None:
 
     inject_custom_theme_and_threejs(enable_3d_banner=enable_3d)
 
-    tab1, tab2 = st.tabs(
+    tab1, tab2, tab3 = st.tabs(
         [
             "📊 Tab 1: Dashboard Thống kê",
             "🤖 Tab 2: Phân tích AI Trực tiếp",
+            "📅 Tab 3: Quan điểm Hôm nay",
         ]
     )
 
@@ -392,6 +641,9 @@ def main() -> None:
 
     with tab2:
         render_tab_live_ai(analyzer)
+
+    with tab3:
+        render_tab_today_sentiment(df)
 
 
 if __name__ == "__main__":
