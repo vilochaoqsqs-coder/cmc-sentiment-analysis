@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="vi">
+
 <head>
   <meta charset="UTF-8" />
   <style>
@@ -8,105 +9,128 @@
       margin: 0;
       padding: 0;
     }
+
     body {
-      overflow: hidden;
+      overflow: clip;
       background: transparent;
-      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
     }
+
     .hero-wrapper {
+      container: hero / inline-size;
       position: relative;
-      width: 100%;
-      height: 210px;
-      border-radius: 18px;
-      overflow: hidden;
-      background: linear-gradient(135deg, #0369a1 0%, #0284c7 38%, #0ea5e9 72%, #38bdf8 100%);
-      box-shadow: 0 12px 32px rgba(2, 132, 199, 0.28);
-      border: 1px solid rgba(186, 230, 253, 0.45);
+      inline-size: 100%;
+      block-size: 148px;
+      border-radius: 16px;
+      overflow: clip;
+      background: linear-gradient(125deg, #0c4a6e 0%, #0369a1 45%, #0284c7 80%, #0ea5e9 100%);
+      box-shadow: 0 10px 28px rgba(2, 132, 199, 0.18);
+      border: 1px solid rgba(186, 230, 253, 0.35);
     }
+
     #three-canvas {
       position: absolute;
       inset: 0;
-      width: 100%;
-      height: 100%;
+      inline-size: 100%;
+      block-size: 100%;
       display: block;
       z-index: 1;
     }
+
     .hero-overlay {
       position: relative;
       z-index: 2;
-      height: 100%;
+      block-size: 100%;
       display: flex;
       flex-direction: column;
       justify-content: center;
-      padding: 24px 34px;
-      background: radial-gradient(circle at 20% 50%, rgba(3, 105, 161, 0.35) 0%, transparent 70%);
+      padding-block: 18px;
+      padding-inline: 28px;
+      background: radial-gradient(circle at 18% 50%, rgba(12, 74, 110, 0.45) 0%, transparent 72%);
       color: #ffffff;
       pointer-events: none;
+      gap: 6px;
     }
+
     .badge-row {
       display: flex;
-      gap: 10px;
-      margin-bottom: 10px;
       flex-wrap: wrap;
+      flex-wrap: balance;
+      align-items: safe center;
+      gap: 8px;
     }
+
     .ai-badge {
       display: inline-flex;
-      align-items: center;
+      align-items: safe center;
       gap: 6px;
-      padding: 4px 12px;
+      padding-block: 3px;
+      padding-inline: 10px;
       border-radius: 999px;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 600;
-      letter-spacing: 0.3px;
-      background: rgba(255, 255, 255, 0.18);
-      border: 1px solid rgba(255, 255, 255, 0.38);
-      backdrop-filter: blur(8px);
-      color: #f0f9ff;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      backdrop-filter: blur(6px);
+      color: #e0f2fe;
     }
+
     .pulse-dot {
-      width: 8px;
-      height: 8px;
+      inline-size: 7px;
+      block-size: 7px;
       border-radius: 50%;
-      background: #7dd3fc;
-      box-shadow: 0 0 10px #7dd3fc;
-      animation: pulse 1.8s infinite;
+      background: #38bdf8;
+      box-shadow: 0 0 8px #38bdf8;
+      animation: pulse 2s infinite;
     }
+
     @keyframes pulse {
-      0%, 100% { transform: scale(1); opacity: 1; }
-      50% { transform: scale(1.35); opacity: 0.65; }
+
+      0%,
+      100% {
+        transform: scale(1);
+        opacity: 1;
+      }
+
+      50% {
+        transform: scale(1.3);
+        opacity: 0.6;
+      }
     }
+
     .hero-title {
-      font-size: 28px;
+      font-size: clamp(1.25rem, 2.6cqi, 1.65rem);
       font-weight: 800;
       line-height: 1.25;
-      text-shadow: 0 4px 16px rgba(3, 105, 161, 0.45);
-      margin-bottom: 8px;
+      letter-spacing: -0.01em;
+      text-shadow: 0 2px 12px rgba(12, 74, 110, 0.4);
     }
+
     .hero-subtitle {
-      font-size: 14.5px;
-      color: #e0f2fe;
-      max-width: 780px;
-      line-height: 1.5;
+      font-size: 13.5px;
+      color: rgba(224, 242, 254, 0.9);
+      max-inline-size: 680px;
+      line-height: 1.45;
     }
   </style>
 </head>
-<body>
-  <div class="hero-wrapper" id="hero-container">
-    <canvas id="three-canvas"></canvas>
-    <div class="hero-overlay">
-      <div class="badge-row">
-        <span class="ai-badge"><span class="pulse-dot"></span> AI-NATIVE UNIVERSITY • CMC</span>
-        <span class="ai-badge">⚡ Fine-tuned PhoBERT-v2</span>
-        <span class="ai-badge">🌐 Three.js 3D Interactive</span>
-      </div>
-      <div class="hero-title">🎓 Hệ thống Phân tích Quan điểm Sinh viên Đại học CMC</div>
-      <div class="hero-subtitle">
-        Pipeline: Cào dữ liệu Mạng xã hội &rarr; Chuẩn hóa Teencode &amp; Tách từ Underthesea &rarr; Suy luận Cảm xúc với <b>cmc_phobert_sentiment</b>
-      </div>
-    </div>
-  </div>
 
-  <!-- Thư viện Three.js (WebGL 3D) -->
+<body>
+  <article class="hero-wrapper" id="hero-container">
+    <canvas id="three-canvas"></canvas>
+    <header class="hero-overlay">
+      <div class="badge-row">
+        <span class="ai-badge"><span class="pulse-dot"></span> Đại học CMC • Phân tích Cảm xúc Sinh viên</span>
+      </div>
+      <h1 class="hero-title">🎓 Lắng nghe & Phân tích Quan điểm Sinh viên</h1>
+      <p class="hero-subtitle">
+        Theo dõi xu hướng thảo luận tích cực, bình thường và tiêu cực từ cộng đồng sinh viên theo thời gian thực.
+      </p>
+    </header>
+  </article>
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r134/three.min.js"></script>
   <script>
     (function () {
@@ -115,12 +139,12 @@
 
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(
-        60,
+        55,
         container.clientWidth / container.clientHeight,
         0.1,
         1000
       );
-      camera.position.z = 38;
+      camera.position.z = 36;
 
       const renderer = new THREE.WebGLRenderer({
         canvas: canvas,
@@ -130,19 +154,18 @@
       renderer.setSize(container.clientWidth, container.clientHeight);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
-      // Tạo hệ thống hạt 3D màu xanh da trời - trắng ánh sáng (Sky Blue Particles)
-      const particleCount = 130;
+      const particleCount = 90;
       const positions = new Float32Array(particleCount * 3);
       const velocities = [];
 
       for (let i = 0; i < particleCount; i++) {
-        positions[i * 3] = (Math.random() - 0.5) * 95;
-        positions[i * 3 + 1] = (Math.random() - 0.5) * 32;
-        positions[i * 3 + 2] = (Math.random() - 0.5) * 28;
+        positions[i * 3] = (Math.random() - 0.5) * 90;
+        positions[i * 3 + 1] = (Math.random() - 0.5) * 26;
+        positions[i * 3 + 2] = (Math.random() - 0.5) * 24;
         velocities.push({
-          vx: (Math.random() - 0.5) * 0.06,
-          vy: (Math.random() - 0.5) * 0.06,
-          vz: (Math.random() - 0.5) * 0.04
+          vx: (Math.random() - 0.5) * 0.045,
+          vy: (Math.random() - 0.5) * 0.045,
+          vz: (Math.random() - 0.5) * 0.03
         });
       }
 
@@ -151,27 +174,25 @@
 
       const material = new THREE.PointsMaterial({
         color: 0xe0f2fe,
-        size: 1.15,
+        size: 1.05,
         transparent: true,
-        opacity: 0.88
+        opacity: 0.75
       });
 
       const particles = new THREE.Points(geometry, material);
       scene.add(particles);
 
-      // Tạo khối cầu lưới 3D đại diện cho mạng nơ-ron AI bên phải Banner
-      const sphereGeo = new THREE.IcosahedronGeometry(11, 2);
+      const sphereGeo = new THREE.IcosahedronGeometry(9.5, 2);
       const sphereMat = new THREE.MeshBasicMaterial({
         color: 0xbae6fd,
         wireframe: true,
         transparent: true,
-        opacity: 0.28
+        opacity: 0.22
       });
       const aiSphere = new THREE.Mesh(sphereGeo, sphereMat);
-      aiSphere.position.set(26, 0, -4);
+      aiSphere.position.set(28, 0, -4);
       scene.add(aiSphere);
 
-      // Tương tác di chuột
       let mouseX = 0;
       let mouseY = 0;
       container.addEventListener('mousemove', (e) => {
@@ -183,24 +204,22 @@
       function animate() {
         requestAnimationFrame(animate);
 
-        // Chuyển động hạt sóng 3D
         const posArr = geometry.attributes.position.array;
         for (let i = 0; i < particleCount; i++) {
           posArr[i * 3] += velocities[i].vx;
           posArr[i * 3 + 1] += velocities[i].vy;
           posArr[i * 3 + 2] += velocities[i].vz;
 
-          if (Math.abs(posArr[i * 3]) > 48) velocities[i].vx *= -1;
-          if (Math.abs(posArr[i * 3 + 1]) > 16) velocities[i].vy *= -1;
-          if (Math.abs(posArr[i * 3 + 2]) > 14) velocities[i].vz *= -1;
+          if (Math.abs(posArr[i * 3]) > 45) velocities[i].vx *= -1;
+          if (Math.abs(posArr[i * 3 + 1]) > 13) velocities[i].vy *= -1;
+          if (Math.abs(posArr[i * 3 + 2]) > 12) velocities[i].vz *= -1;
         }
         geometry.attributes.position.needsUpdate = true;
 
-        // Xoay nhẹ quả cầu AI & phản hồi theo chuột
-        aiSphere.rotation.y += 0.0045;
-        aiSphere.rotation.x += 0.0025;
-        particles.rotation.y += (mouseX * 0.18 - particles.rotation.y) * 0.05;
-        particles.rotation.x += (mouseY * 0.12 - particles.rotation.x) * 0.05;
+        aiSphere.rotation.y += 0.0035;
+        aiSphere.rotation.x += 0.002;
+        particles.rotation.y += (mouseX * 0.14 - particles.rotation.y) * 0.05;
+        particles.rotation.x += (mouseY * 0.10 - particles.rotation.x) * 0.05;
 
         renderer.render(scene, camera);
       }
@@ -214,5 +233,5 @@
     })();
   </script>
 </body>
-</html>
 
+</html>
