@@ -15,7 +15,7 @@ from crawler.daily_pipeline import run_daily_update
 from model.sentiment import DEFAULT_MODEL_DIR, PhoBERTSentimentAnalyzer
 
 BASE_DIR = Path(__file__).resolve().parent
-LABELED_DATA_PATH = BASE_DIR / "data" / "cmc_dataset_labeled.csv"
+LABELED_DATA_PATH = BASE_DIR / "data" / "processed" / "cmc_dataset_labeled.csv"
 CSS_PATH = BASE_DIR / "assets" / "style.css"
 THREE_HERO_PATH = BASE_DIR / "assets" / "three_hero.html"
 

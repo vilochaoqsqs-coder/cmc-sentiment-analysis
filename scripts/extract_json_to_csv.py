@@ -25,9 +25,10 @@ if str(BASE_DIR) not in sys.path:
 from model.preprocess import VietnameseTextPreprocessor, hash_record_id
 
 DATA_DIR = BASE_DIR / "data"
-TEENCODE_PATH = DATA_DIR / "teencode.json"
-OUTPUT_CSV_PATH = DATA_DIR / "cmc_dataset_clean.csv"
-EXISTING_LABELED_PATH = DATA_DIR / "cmc_dataset_labeled.csv"
+RAW_DATA_DIR = DATA_DIR / "raw"
+TEENCODE_PATH = DATA_DIR / "dictionaries" / "teencode.json"
+OUTPUT_CSV_PATH = DATA_DIR / "processed" / "cmc_dataset_clean.csv"
+EXISTING_LABELED_PATH = DATA_DIR / "processed" / "cmc_dataset_labeled.csv"
 
 OFFICIAL_FANPAGES = {"truongdaihoccmc", "ctsv.cmcuni", "trường đại học cmc"}
 
@@ -143,8 +144,8 @@ def main() -> None:
                             }
                         )
 
-    # 2. Đọc từ các file JSON thô (nếu tồn tại trên máy local)
-    json_files = sorted(DATA_DIR.glob("dataset_*.json"))
+    # 2. Đọc từ các file JSON thô trong data/raw/ (nếu tồn tại trên máy local)
+    json_files = sorted(RAW_DATA_DIR.glob("dataset_*.json"))
     for json_path in json_files:
         with open(json_path, mode="r", encoding="utf-8") as f:
             posts_data = json.load(f)

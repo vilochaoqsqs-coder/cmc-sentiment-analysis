@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Dict, List
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_OUTPUT = BASE_DIR / "data" / "crawled_posts.csv"
+DEFAULT_OUTPUT = BASE_DIR / "data" / "raw" / "crawled_posts.csv"
 
 DEMO_POSTS: List[Dict[str, str]] = [
     {

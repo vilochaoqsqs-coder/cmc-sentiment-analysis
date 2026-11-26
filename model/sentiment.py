@@ -33,7 +33,7 @@ except ImportError:
     word_tokenize = None
 
 DEFAULT_MODEL_DIR = BASE_DIR / "model" / "cmc_phobert_sentiment"
-DEFAULT_TEENCODE_PATH = BASE_DIR / "data" / "teencode.json"
+DEFAULT_TEENCODE_PATH = BASE_DIR / "data" / "dictionaries" / "teencode.json"
 
 ID2LABEL: Dict[int, str] = {
     0: "Tiêu cực",

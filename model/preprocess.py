@@ -22,7 +22,7 @@ except ImportError:
     word_tokenize = None
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_TEENCODE_PATH = BASE_DIR / "data" / "teencode.json"
+DEFAULT_TEENCODE_PATH = BASE_DIR / "data" / "dictionaries" / "teencode.json"
 
 # Regex nhận diện thông tin định danh cá nhân (PII)
 EMAIL_REGEX = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")

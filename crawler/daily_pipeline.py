@@ -4,28 +4,41 @@ import sys
 from typing import Optional
 
 import pandas as pd
-from dotenv import load_dotenv
-from apify_client import ApifyClient
+
+try:
+    from dotenv import load_dotenv
+except ImportError:
+    def load_dotenv(dotenv_path=None, override=False) -> bool:
+        if dotenv_path and Path(dotenv_path).exists():
+            for line in Path(dotenv_path).read_text(encoding="utf-8").splitlines():
+                s = line.strip()
+                if s and not s.startswith("#") and "=" in s:
+                    k, v = s.split("=", 1)
+                    k, v = k.strip(), v.strip().strip('"').strip("'")
+                    if override or k not in os.environ:
+                        os.environ[k] = v
+            return True
+        return False
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from data.extract_json_to_csv import (
+from scripts.extract_json_to_csv import (
     clean_whitespace,
     extract_comments_from_post,
     is_valid_text,
     parse_likes,
 )
-from data.label_dataset import classify_topic
+from scripts.label_dataset import classify_topic
 from model.preprocess import VietnameseTextPreprocessor, hash_record_id
 from model.sentiment import DEFAULT_MODEL_DIR, PhoBERTSentimentAnalyzer
 
 ENV_PATH = BASE_DIR / ".env"
 load_dotenv(dotenv_path=ENV_PATH, override=True)
 
-CSV_PATH = BASE_DIR / "data" / "cmc_dataset_labeled.csv"
-TEENCODE_PATH = BASE_DIR / "data" / "teencode.json"
+CSV_PATH = BASE_DIR / "data" / "processed" / "cmc_dataset_labeled.csv"
+TEENCODE_PATH = BASE_DIR / "data" / "dictionaries" / "teencode.json"
 
 
 def run_daily_update(
@@ -43,6 +56,13 @@ def run_daily_update(
             "Chưa cấu hình APIFY_API_TOKEN hợp lệ trong file `.env`. "
             "Vui lòng kiểm tra lại biến APIFY_API_TOKEN."
         )
+
+    try:
+        from apify_client import ApifyClient
+    except ImportError as exc:
+        raise ImportError(
+            "Chưa cài đặt thư viện `apify-client`. Vui lòng chạy `pip install apify-client`."
+        ) from exc
 
     print("🚀 Bắt đầu cào dữ liệu mới từ Facebook Group...")
     client = ApifyClient(apify_token)

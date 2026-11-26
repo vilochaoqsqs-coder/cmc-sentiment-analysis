@@ -22,7 +22,7 @@ if str(BASE_DIR) not in sys.path:
 from model.preprocess import VietnameseTextPreprocessor, hash_record_id
 from model.sentiment import DEFAULT_MODEL_DIR, PhoBERTSentimentAnalyzer
 
-LABELED_CSV_PATH = BASE_DIR / "data" / "cmc_dataset_labeled.csv"
+LABELED_CSV_PATH = BASE_DIR / "data" / "processed" / "cmc_dataset_labeled.csv"
 
 # ==============================================================================
 # NHÓM 1: 50 CÂU PHỦ ĐỊNH CỦA TỪ TÍCH CỰC (NEGATED POSITIVES)

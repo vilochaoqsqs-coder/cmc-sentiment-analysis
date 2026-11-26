@@ -33,9 +33,9 @@ from model.sentiment import DEFAULT_MODEL_DIR, LABELS, PhoBERTSentimentAnalyzer
 
 SEED = 42
 LABEL2ID = {lbl: idx for idx, lbl in enumerate(LABELS)}
-DATA_CSV_PATH = BASE_DIR / "data" / "cmc_dataset_labeled.csv"
-METRICS_JSON_PATH = BASE_DIR / "model" / "evaluation_metrics.json"
-REPORT_MD_PATH = BASE_DIR / "model" / "evaluation_report.md"
+DATA_CSV_PATH = BASE_DIR / "data" / "processed" / "cmc_dataset_labeled.csv"
+METRICS_JSON_PATH = BASE_DIR / "docs" / "evaluation_metrics.json"
+REPORT_MD_PATH = BASE_DIR / "docs" / "evaluation_report.md"
 
 # Bộ dữ liệu kiểm định chuẩn (Gold Standard) gồm 60 câu thực tế của SV CMC do 2 thành viên độc lập gán nhãn
 GOLD_BENCHMARK: List[Tuple[str, str, str, str]] = [

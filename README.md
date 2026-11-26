@@ -27,35 +27,52 @@ Hệ thống **Lắng nghe & Phân tích Quan điểm Sinh viên Trường Đạ
 ```text
 cmc-sentiment-analysis/
 ├── app.py                              # Giao diện Web Dashboard chính (Streamlit)
-├── scheduler.py                        # Cronjob tự động cập nhật dữ liệu lúc 23:00 hàng ngày
-├── run_web.bat                         # Script khởi chạy nhanh Dashboard trên Windows
+├── run_web.bat                         # Khởi chạy nhanh Dashboard trên Windows
 ├── requirements.txt                    # Danh sách thư viện phụ thuộc
-├── assets/
-│   ├── style.css                       # Giao diện CSS hiện đại (Container Queries & Logical CSS)
+├── README.md                           # Tài liệu hướng dẫn toàn diện
+│
+├── assets/                             # 🎨 Giao diện tĩnh của Web (CSS & Banner 3D)
+│   ├── style.css                       # CSS hiện đại (Container Queries & Logical CSS)
 │   └── three_hero.html                 # Banner 3D tương tác (Three.js)
-├── crawler/
-│   ├── daily_pipeline.py               # Pipeline cào Facebook Group qua Apify, ẩn danh PII & gán nhãn
-│   └── scraper.py                      # Script thu thập thử nghiệm bằng Playwright
-├── data/
-│   ├── teencode.json                   # Từ điển chuẩn hóa từ viết tắt học đường
-│   ├── extract_json_to_csv.py          # Trích xuất, lọc bài Fanpage & ẩn danh PII -> cmc_dataset_clean.csv
-│   ├── label_dataset.py                # Phân loại 6 chủ đề & gán nhãn bằng PhoBERT -> cmc_dataset_labeled.csv
-│   ├── append_hard_negatives.py        # Bổ sung 75 mẫu câu tiêu cực khó đặc thù sinh viên CMC
-│   ├── cmc_dataset_clean.csv           # Dữ liệu sạch đã ẩn danh
-│   └── cmc_dataset_labeled.csv         # Tập dữ liệu 1,890 thảo luận SV đã gán nhãn cảm xúc
-├── model/
+│
+├── crawler/                            # 🕷️ Thu thập dữ liệu & Lập lịch chạy tự động
+│   ├── daily_pipeline.py               # Cào Facebook Group qua Apify, ẩn danh PII & gán nhãn
+│   ├── scheduler.py                    # Cronjob tự động chạy lúc 23:00 hàng ngày
+│   └── scraper.py                      # Công cụ thu thập thử nghiệm bằng Playwright
+│
+├── data/                               # 🗂️ Dữ liệu dự án (chia rõ Từ điển / Đã xử lý / Thô)
+│   ├── dictionaries/
+│   │   └── teencode.json               # Từ điển chuẩn hóa từ viết tắt học đường
+│   ├── processed/
+│   │   ├── cmc_dataset_clean.csv       # Dữ liệu sạch đã ẩn danh PII
+│   │   └── cmc_dataset_labeled.csv     # Tập dữ liệu 1,890 thảo luận SV đã gán nhãn PhoBERT
+│   └── raw/                            # Dữ liệu JSON thô (bị chặn trong .gitignore bảo vệ PII)
+│
+├── docs/                               # 📄 Báo cáo đề cương, Tiểu luận & Kết quả đánh giá
+│   ├── BAO_CAO_DE_CUONG_TIEU_LUAN_CMC.docx
+│   ├── BAO_CAO_DE_CUONG_TIEU_LUAN_CMC.md
+│   ├── evaluation_report.md            # Báo cáo thực nghiệm & Confusion Matrix
+│   └── evaluation_metrics.json         # Số liệu đánh giá định dạng JSON
+│
+├── model/                              # 🧠 Mã nguồn AI/NLP & Trọng số mô hình
 │   ├── preprocess.py                   # Bộ tiền xử lý tiếng Việt & ẩn danh PII thống nhất
-│   ├── sentiment.py                    # Module suy luận PhoBERT (hỗ trợ đơn câu & theo batch)
-│   ├── evaluate_models.py              # Huấn luyện Baseline TF-IDF+LR & đánh giá đối sánh (SEED=42)
-│   ├── evaluation_report.md            # Báo cáo kết quả thực nghiệm & Confusion Matrix
-│   ├── evaluation_metrics.json         # Số liệu đánh giá định dạng JSON
-│   └── cmc_phobert_sentiment/          # Thư mục chứa trọng số PhoBERT đã fine-tune (~540MB)
-├── notebooks/
-│   ├── 01_data_cleaning_eda.ipynb      # Làm sạch dữ liệu, ẩn danh PII & EDA
-│   ├── 02_sentiment_labeling_phobert.ipynb # Gán nhãn chủ đề & cảm xúc với PhoBERT
-│   └── 03_phobert_finetune_and_evaluation.ipynb # Quy trình Fine-tune PhoBERT & đánh giá mô hình
-└── tests/
-    └── test_pipeline.py                # Bộ Unit Tests kiểm thử tiền xử lý, PII và suy luận
+│   ├── sentiment.py                    # Module suy luận PhoBERT (đơn câu & theo batch)
+│   ├── evaluate_models.py              # Huấn luyện Baseline TF-IDF+LR & đánh giá (SEED=42)
+│   └── cmc_phobert_sentiment/          # Thư mục trọng số PhoBERT đã fine-tune (~540MB)
+│
+├── notebooks/                          # 📓 Jupyter Notebooks theo từng giai đoạn
+│   ├── 01_data_cleaning_eda.ipynb
+│   ├── 02_sentiment_labeling_phobert.ipynb
+│   └── 03_phobert_finetune_and_evaluation.ipynb
+│
+├── scripts/                            # ⚙️ Kịch bản xử lý dữ liệu hàng loạt
+│   ├── extract_json_to_csv.py          # Trích xuất, lọc bài Fanpage & ẩn danh PII
+│   ├── label_dataset.py                # Phân loại 6 chủ đề & gán nhãn bằng PhoBERT
+│   └── append_hard_negatives.py        # Bổ sung 75 mẫu câu tiêu cực khó của SV CMC
+│
+└── tests/                              # 🧪 Toàn bộ kịch bản kiểm thử tự động
+    ├── test_pipeline.py                # 8 Unit Tests kiểm thử tiền xử lý, PII và suy luận
+    └── test_hard_negatives.py          # Kiểm thử chuyên sâu 11 câu tiêu cực khó 3 cấp độ
 ```
 
 ---
@@ -86,19 +103,20 @@ python -m streamlit run app.py
 ### 4. Chạy Pipeline Dữ liệu, Đánh giá & Kiểm thử (Tái lập với `SEED = 42`)
 ```bash
 # Làm sạch dữ liệu, lọc bài Fanpage & ẩn danh PII
-python data/extract_json_to_csv.py
+python scripts/extract_json_to_csv.py
 
 # Gán nhãn toàn bộ tập dữ liệu bằng PhoBERT theo batch
-python data/label_dataset.py
+python scripts/label_dataset.py
 
-# Huấn luyện Baseline (TF-IDF + Balanced LR) & xuất báo cáo đối sánh với PhoBERT
+# Huấn luyện Baseline (TF-IDF + Balanced LR) & xuất báo cáo đối sánh vào docs/
 python model/evaluate_models.py
 
-# Chạy bộ kiểm thử tự động (8 unit tests)
+# Chạy bộ kiểm thử tự động
 python -m unittest discover -s tests -v
+python tests/test_hard_negatives.py
 
 # Chạy trình lập lịch tự động cào dữ liệu mới vào 23:00 mỗi ngày (cần cấu hình APIFY_API_TOKEN trong .env)
-python scheduler.py
+python crawler/scheduler.py
 ```
 
 ---
@@ -117,7 +135,7 @@ python scheduler.py
 | **Baseline (`TF-IDF + Balanced Logistic Regression`)** | 65.00% | 66.31% | 65.00% | 62.60% | 62.60% |
 | **Fine-tuned `PhoBERT (cmc_phobert_sentiment)`** | **91.67%** | **91.57%** | **91.67%** | **91.58%** | **91.58%** |
 
-*(Xem chi tiết Ma trận nhầm lẫn tại [`model/evaluation_report.md`](model/evaluation_report.md)).*
+*(Xem chi tiết Ma trận nhầm lẫn tại [`docs/evaluation_report.md`](docs/evaluation_report.md)).*
 
 ---
 

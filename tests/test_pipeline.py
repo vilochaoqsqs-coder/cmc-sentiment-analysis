@@ -17,7 +17,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from data.label_dataset import classify_topic
+from scripts.label_dataset import classify_topic
 from model.preprocess import VietnameseTextPreprocessor, anonymize_pii, hash_record_id
 from model.sentiment import DEFAULT_MODEL_DIR, PhoBERTSentimentAnalyzer
 

@@ -20,8 +20,8 @@ if str(BASE_DIR) not in sys.path:
 
 from model.sentiment import DEFAULT_MODEL_DIR, PhoBERTSentimentAnalyzer
 
-INPUT_CSV_PATH = BASE_DIR / "data" / "cmc_dataset_clean.csv"
-OUTPUT_CSV_PATH = BASE_DIR / "data" / "cmc_dataset_labeled.csv"
+INPUT_CSV_PATH = BASE_DIR / "data" / "processed" / "cmc_dataset_clean.csv"
+OUTPUT_CSV_PATH = BASE_DIR / "data" / "processed" / "cmc_dataset_labeled.csv"
 
 TOPIC_RULES: Dict[str, List[str]] = {
     "Hoạt động & CLB": [
