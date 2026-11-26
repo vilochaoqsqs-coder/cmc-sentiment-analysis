@@ -19,10 +19,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from model.sentiment import PhoBERTSentimentAnalyzer
+from model.preprocess import VietnameseTextPreprocessor, hash_record_id
+from model.sentiment import DEFAULT_MODEL_DIR, PhoBERTSentimentAnalyzer
 
 LABELED_CSV_PATH = BASE_DIR / "data" / "cmc_dataset_labeled.csv"
-CRAWLER_CSV_PATH = BASE_DIR / "crawler" / "cmc_dataset_labeled.csv"
 
 # ==============================================================================
 # NHÓM 1: 50 CÂU PHỦ ĐỊNH CỦA TỪ TÍCH CỰC (NEGATED POSITIVES)
@@ -200,14 +200,18 @@ LEVEL3_SARCASM_IRONY: List[Tuple[str, str]] = [
 
 
 def main() -> None:
-    all_hard_negatives = (
-        [("negated_pos", topic, text) for topic, text in LEVEL1_NEGATED_POSITIVES]
-        + [("mixed_contrast", topic, text) for topic, text in LEVEL2_MIXED_CONTRAST]
-        + [("sarcasm_irony", topic, text) for topic, text in LEVEL3_SARCASM_IRONY]
+    # Chỉ giữ 75 câu đặc thù sinh viên Trường Đại học CMC (25 câu mỗi cấp độ), loại bỏ câu mua sắm/thương mại điện tử
+    cmc_hard_negatives = (
+        [("negated_pos", topic, text) for topic, text in LEVEL1_NEGATED_POSITIVES[:25]]
+        + [("mixed_contrast", topic, text) for topic, text in LEVEL2_MIXED_CONTRAST[:25]]
+        + [("sarcasm_irony", topic, text) for topic, text in LEVEL3_SARCASM_IRONY[:25]]
     )
-    assert len(all_hard_negatives) == 150, f"Expected 150 sentences, got {len(all_hard_negatives)}"
 
-    analyzer = PhoBERTSentimentAnalyzer(use_pretrained_backbone=False)
+    preprocessor = VietnameseTextPreprocessor()
+    analyzer = PhoBERTSentimentAnalyzer(
+        model_name_or_path=DEFAULT_MODEL_DIR,
+        use_pretrained_backbone=True,
+    )
 
     with open(LABELED_CSV_PATH, mode="r", encoding="utf-8-sig") as f:
         existing_rows = list(csv.DictReader(f))
@@ -216,19 +220,25 @@ def main() -> None:
             "cleaned_content", "likes", "label", "sentiment", "confidence",
         ]
 
-    # Loại bỏ các dòng hard_neg_ cũ nếu chạy lại script để tránh nhân bản
-    base_rows = [r for r in existing_rows if not str(r.get("id", "")).startswith("hard_neg_")]
+    base_rows = [
+        r for r in existing_rows
+        if not str(r.get("id", "")).startswith(("hard_neg_", "hn_"))
+    ]
+
+    cleaned_texts = [preprocessor.clean_display_content(t) for _, _, t in cmc_hard_negatives]
+    preds = analyzer.predict_batch(cleaned_texts, batch_size=32)
 
     new_rows = []
-    for idx, (cat_code, topic, text) in enumerate(all_hard_negatives, start=1):
-        res = analyzer.predict(text)
+    for idx, ((cat_code, topic, _), clean_t, res) in enumerate(
+        zip(cmc_hard_negatives, cleaned_texts, preds), start=1
+    ):
         new_rows.append(
             {
-                "id": f"hard_neg_{cat_code}_{idx:03d}",
+                "id": hash_record_id(f"hard_neg_{cat_code}_{idx:03d}", prefix="hn"),
                 "type": "comment" if idx % 2 == 0 else "post",
                 "time": "2026-11-11T16:00:00.000Z",
                 "topic": topic,
-                "content": text,
+                "content": clean_t,
                 "cleaned_content": res.preprocessed_text,
                 "likes": (idx % 7) + 1,
                 "label": "Tiêu cực",
@@ -239,21 +249,14 @@ def main() -> None:
 
     final_rows = base_rows + new_rows
 
-    for target_csv in (LABELED_CSV_PATH, CRAWLER_CSV_PATH):
-        if target_csv.parent.exists():
-            with open(target_csv, mode="w", encoding="utf-8-sig", newline="") as f:
-                writer = csv.DictWriter(f, fieldnames=fieldnames)
-                writer.writeheader()
-                writer.writerows(final_rows)
+    with open(LABELED_CSV_PATH, mode="w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        writer.writerows(final_rows)
 
     print("=" * 65)
-    print("HOÀN TẤT BỔ SUNG 150 CÂU TIÊU CỰC KHÓ (HARD NEGATIVES)")
-    print("=" * 65)
-    print(f"- Số câu Cấp độ 1 (Phủ định từ tích cực) : {len(LEVEL1_NEGATED_POSITIVES)} câu")
-    print(f"- Số câu Cấp độ 2 (Khen chê lẫn lộn)     : {len(LEVEL2_MIXED_CONTRAST)} câu")
-    print(f"- Số câu Cấp độ 3 (Mỉa mai châm biếm)    : {len(LEVEL3_SARCASM_IRONY)} câu")
-    print(f"- Tổng số câu Hard Negatives đã nối thêm : {len(new_rows)} câu")
-    print(f"- Tổng số bản ghi trong {LABELED_CSV_PATH.name} : {len(final_rows):,} dòng (từ {len(base_rows):,} dòng gốc)")
+    print(f"HOÀN TẤT BỔ SUNG {len(new_rows)} CÂU TIÊU CỰC KHÓ SINH VIÊN CMC")
+    print(f"- Tổng số bản ghi trong {LABELED_CSV_PATH.name} : {len(final_rows):,} dòng")
     print("=" * 65)
 
 

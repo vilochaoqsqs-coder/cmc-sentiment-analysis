@@ -1,7 +1,8 @@
 """
-Script phân loại chủ đề và gán nhãn cảm xúc (Tích cực, Bình thường, Tiêu cực)
-cho toàn bộ 1,083 bản ghi trong `data/cmc_dataset_clean.csv`, xuất ra
-`data/cmc_dataset_labeled.csv` để phục vụ huấn luyện và hiển thị trên Dashboard.
+Script phân loại chủ đề (theo Regex ranh giới từ) và gán nhãn cảm xúc 3 lớp
+(`Tích cực`, `Bình thường`, `Tiêu cực`) bằng mô hình PhoBERT fine-tuned thực tế
+(`model/cmc_phobert_sentiment`, `use_pretrained_backbone=True`) trên toàn bộ bản ghi
+trong `data/cmc_dataset_clean.csv`, xuất ra `data/cmc_dataset_labeled.csv`.
 
 Cách chạy:
     python data/label_dataset.py
@@ -9,6 +10,7 @@ Cách chạy:
 
 import csv
 from pathlib import Path
+import re
 import sys
 from typing import Dict, List
 
@@ -16,14 +18,14 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from model.sentiment import PhoBERTSentimentAnalyzer
+from model.sentiment import DEFAULT_MODEL_DIR, PhoBERTSentimentAnalyzer
 
 INPUT_CSV_PATH = BASE_DIR / "data" / "cmc_dataset_clean.csv"
 OUTPUT_CSV_PATH = BASE_DIR / "data" / "cmc_dataset_labeled.csv"
 
 TOPIC_RULES: Dict[str, List[str]] = {
     "Hoạt động & CLB": [
-        "câu lạc bộ", "clb", "casting", "tuyển thành viên", "gen ", "fest",
+        "câu lạc bộ", "clb", "casting", "tuyển thành viên", "gen", "fest",
         "sự kiện", "ban nhạc", "nhảy", "múa", "khởi nghiệp", "hatch", "gim",
         "the ix", "okc", "rebels", "esport", "free fire", "ctf", "giải đấu",
         "tình nguyện", "club day",
@@ -39,7 +41,7 @@ TOPIC_RULES: Dict[str, List[str]] = {
         "khảo sát", "xin lại", "hậu tạ",
     ],
     "Cơ sở vật chất & CNTT": [
-        "cơ sở vật chất", "phòng thực hành", "phòng học", "tầng ", "cơ sở 1",
+        "cơ sở vật chất", "phòng thực hành", "phòng học", "tầng", "cơ sở 1",
         "cơ sở 2", "wifi", "mạng", "điều hòa", "thư viện", "thang máy",
         "itest", "đăng ký môn học", "cổng thông tin",
     ],
@@ -50,14 +52,23 @@ TOPIC_RULES: Dict[str, List[str]] = {
     ],
 }
 
+COMPILED_TOPIC_PATTERNS: Dict[str, List[re.Pattern]] = {
+    topic: [
+        re.compile(rf"(?<!\w){re.escape(kw.strip())}(?!\w)", flags=re.IGNORECASE)
+        for kw in kws
+    ]
+    for topic, kws in TOPIC_RULES.items()
+}
+
 
 def classify_topic(text: str) -> str:
-    """Phân loại chủ đề bài viết/bình luận sinh viên dựa trên từ khóa đặc trưng."""
-    t = text.lower()
+    """Phân loại chủ đề thảo luận sinh viên theo ranh giới từ (tránh khớp chuỗi con sai)."""
+    if not text:
+        return "Giao lưu & Khác"
     best_topic = "Giao lưu & Khác"
     best_score = 0
-    for topic, keywords in TOPIC_RULES.items():
-        score = sum(1 for kw in keywords if kw in t)
+    for topic, patterns in COMPILED_TOPIC_PATTERNS.items():
+        score = sum(1 for pat in patterns if pat.search(text))
         if score > best_score:
             best_score = score
             best_topic = topic
@@ -68,19 +79,24 @@ def main() -> None:
     if not INPUT_CSV_PATH.exists():
         raise FileNotFoundError(f"Không tìm thấy file: {INPUT_CSV_PATH}")
 
-    analyzer = PhoBERTSentimentAnalyzer(use_pretrained_backbone=False)
+    analyzer = PhoBERTSentimentAnalyzer(
+        model_name_or_path=DEFAULT_MODEL_DIR,
+        use_pretrained_backbone=True,
+    )
+    print(f"🚀 Đang gán nhãn với Engine: {analyzer.backend_status}")
 
     with open(INPUT_CSV_PATH, mode="r", encoding="utf-8-sig") as f:
-        reader = csv.DictReader(f)
-        rows = list(reader)
+        rows = list(csv.DictReader(f))
+
+    contents = [row.get("content", "") for row in rows]
+    predictions = analyzer.predict_batch(contents, batch_size=32)
 
     labeled_rows = []
     label_counts = {"Tích cực": 0, "Bình thường": 0, "Tiêu cực": 0}
     topic_counts: Dict[str, int] = {}
 
-    for row in rows:
+    for row, res in zip(rows, predictions):
         content = row.get("content", "")
-        res = analyzer.predict(content)
         topic = classify_topic(content)
 
         label_counts[res.label] = label_counts.get(res.label, 0) + 1
@@ -118,21 +134,14 @@ def main() -> None:
         writer.writeheader()
         writer.writerows(labeled_rows)
 
-    print("=" * 55)
-    print("HOÀN TẤT GÁN NHÃN CẢM XÚC & PHÂN LOẠI CHỦ ĐỀ")
-    print("=" * 55)
-    print(f"- File đầu vào  : {INPUT_CSV_PATH.name} ({len(rows)} dòng)")
-    print(f"- File đầu ra   : {OUTPUT_CSV_PATH.name}")
-    print("- Phân bố cảm xúc:")
+    print("=" * 65)
+    print(f"HOÀN TẤT GÁN NHÃN BẰNG PHOBERT ({len(labeled_rows):,} BẢN GHI)")
+    print("=" * 65)
     for lbl, cnt in label_counts.items():
-        pct = (cnt / len(rows) * 100) if rows else 0
-        print(f"    + {lbl:<12}: {cnt:>4} dòng ({pct:.1f}%)")
-    print("- Phân bố chủ đề:")
-    for tp, cnt in sorted(topic_counts.items(), key=lambda x: x[1], reverse=True):
-        print(f"    + {tp:<22}: {cnt:>4} dòng")
-    print("=" * 55)
+        pct = (cnt / len(labeled_rows) * 100) if labeled_rows else 0.0
+        print(f"  - {lbl:<12}: {cnt:>5,} ({pct:.1f}%)")
+    print("=" * 65)
 
 
 if __name__ == "__main__":
     main()
-

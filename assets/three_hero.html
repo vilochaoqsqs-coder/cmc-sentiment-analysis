@@ -1,6 +1,5 @@
 <!DOCTYPE html>
 <html lang="vi">
-
 <head>
   <meta charset="UTF-8" />
   <style>
@@ -9,13 +8,11 @@
       margin: 0;
       padding: 0;
     }
-
     body {
       overflow: clip;
       background: transparent;
       font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
     }
-
     .hero-wrapper {
       container: hero / inline-size;
       position: relative;
@@ -27,7 +24,6 @@
       box-shadow: 0 10px 28px rgba(2, 132, 199, 0.18);
       border: 1px solid rgba(186, 230, 253, 0.35);
     }
-
     #three-canvas {
       position: absolute;
       inset: 0;
@@ -36,7 +32,6 @@
       display: block;
       z-index: 1;
     }
-
     .hero-overlay {
       position: relative;
       z-index: 2;
@@ -51,7 +46,6 @@
       pointer-events: none;
       gap: 6px;
     }
-
     .badge-row {
       display: flex;
       flex-wrap: wrap;
@@ -59,7 +53,6 @@
       align-items: safe center;
       gap: 8px;
     }
-
     .ai-badge {
       display: inline-flex;
       align-items: safe center;
@@ -76,7 +69,6 @@
       backdrop-filter: blur(6px);
       color: #e0f2fe;
     }
-
     .pulse-dot {
       inline-size: 7px;
       block-size: 7px;
@@ -85,21 +77,10 @@
       box-shadow: 0 0 8px #38bdf8;
       animation: pulse 2s infinite;
     }
-
     @keyframes pulse {
-
-      0%,
-      100% {
-        transform: scale(1);
-        opacity: 1;
-      }
-
-      50% {
-        transform: scale(1.3);
-        opacity: 0.6;
-      }
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.3); opacity: 0.6; }
     }
-
     .hero-title {
       font-size: clamp(1.25rem, 2.6cqi, 1.65rem);
       font-weight: 800;
@@ -107,7 +88,6 @@
       letter-spacing: -0.01em;
       text-shadow: 0 2px 12px rgba(12, 74, 110, 0.4);
     }
-
     .hero-subtitle {
       font-size: 13.5px;
       color: rgba(224, 242, 254, 0.9);
@@ -116,7 +96,6 @@
     }
   </style>
 </head>
-
 <body>
   <article class="hero-wrapper" id="hero-container">
     <canvas id="three-canvas"></canvas>
@@ -233,5 +212,4 @@
     })();
   </script>
 </body>
-
 </html>

@@ -213,6 +213,59 @@ def render_charts_row(df_subset: pd.DataFrame, key_prefix: str) -> None:
         st.plotly_chart(fig_bar, use_container_width=True, key=f"{key_prefix}_bar")
 
 
+def render_trend_chart(df_subset: pd.DataFrame) -> None:
+    """Hiển thị biểu đồ xu hướng quan điểm sinh viên theo thời gian (Tuần / Ngày)."""
+    if "local_dt" not in df_subset.columns or df_subset["local_dt"].dropna().empty:
+        return
+
+    t_col1, t_col2 = st.columns([2.5, 1])
+    with t_col1:
+        st.markdown("##### 📈 Xu hướng quan điểm theo thời gian")
+    with t_col2:
+        granularity = st.radio(
+            "Chu kỳ thời gian",
+            ["Theo tuần", "Theo ngày (30 ngày gần nhất)"],
+            horizontal=True,
+            label_visibility="collapsed",
+        )
+
+    valid_t = df_subset.dropna(subset=["local_dt"]).copy()
+    if granularity == "Theo ngày (30 ngày gần nhất)":
+        max_dt = valid_t["local_dt"].max()
+        valid_t = valid_t[valid_t["local_dt"] >= (max_dt - pd.Timedelta(days=30))]
+        valid_t["period"] = valid_t["local_dt"].dt.strftime("%Y-%m-%d")
+    else:
+        valid_t["period"] = valid_t["local_dt"].dt.to_period("W").apply(lambda p: p.start_time.strftime("%Y-%m-%d"))
+
+    if valid_t.empty:
+        return
+
+    trend_df = (
+        valid_t.groupby(["period", "label"])
+        .size()
+        .reset_index(name="count")
+        .sort_values("period")
+    )
+    fig_trend = px.line(
+        trend_df,
+        x="period",
+        y="count",
+        color="label",
+        markers=True,
+        color_discrete_map=COLOR_MAP,
+        category_orders={"label": ["Tích cực", "Bình thường", "Tiêu cực"]},
+        labels={"period": "Mốc thời gian", "count": "Số lượng thảo luận", "label": "Quan điểm"},
+    )
+    fig_trend.update_layout(
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        height=290,
+        margin=dict(t=10, b=15, l=10, r=10),
+        legend_title_text="",
+    )
+    st.plotly_chart(fig_trend, use_container_width=True, key="dashboard_trend")
+
+
 def render_clean_table(df_subset: pd.DataFrame) -> None:
     """Hiển thị bảng danh sách thảo luận gọn gàng, lược bỏ cột ID kỹ thuật."""
     display_df = df_subset.copy()
@@ -286,6 +339,7 @@ def render_tab_dashboard(df: pd.DataFrame) -> None:
         return
 
     render_charts_row(filtered_df, key_prefix="all")
+    render_trend_chart(filtered_df)
     st.markdown(f"##### 📋 Danh sách thảo luận ({len(filtered_df):,} bản ghi)")
     render_clean_table(filtered_df)
 
@@ -449,7 +503,14 @@ def main() -> None:
             if "local_date" in df.columns and df["local_date"].notna().any()
             else "Chưa rõ"
         )
-        st.caption(f"Đang lưu trữ **{len(df):,}** thảo luận · Mới nhất: **{latest_str}**")
+        if analyzer.model is not None:
+            st.caption(f"🟢 Engine: **PhoBERT Fine-tuned** · Lưu trữ **{len(df):,}** thảo luận · Mới nhất: **{latest_str}**")
+        else:
+            st.warning(
+                "Chưa tìm thấy trọng số `model/cmc_phobert_sentiment` (>500MB, không lưu trực tiếp trên Git). "
+                "Hệ thống đang chạy chế độ dự phòng từ vựng (Fallback Mode). Xem `README.md` để đặt thư mục model."
+            )
+            st.caption(f"Lưu trữ **{len(df):,}** thảo luận · Mới nhất: **{latest_str}**")
 
         if st.button("🔄 Cập nhật dữ liệu mới", type="primary", use_container_width=True):
             with st.spinner("Đang thu thập và phân tích bài viết mới..."):

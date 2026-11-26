@@ -52,14 +52,14 @@ POSITIVE_KEYWORDS: List[str] = [
     "hấp_dẫn", "vui", "cảm_ơn", "ủng_hộ", "hân_hạnh", "đam_mê", "an_toàn",
 ]
 
-# Từ khóa tiêu cực thông thường
+# Từ khóa tiêu cực thông thường (đã loại bỏ các từ đa nghĩa dễ bắt nhầm như 'nóng', 'để quên', 'thiếu', 'mất')
 NEGATIVE_KEYWORDS: List[str] = [
-    "chậm", "lỗi", "lỗi hệ_thống", "thất_vọng", "mệt_mỏi", "chập_chờn",
-    "kém", "tệ", "đắt", "nóng", "ồn", "chật", "đông", "trượt môn",
-    "quá_tải", "bất_tiện", "khó", "ức_chế", "huhu", "không được",
-    "không_thể", "mất thời_gian", "dồn_dập", "áp_lực", "than_phiền",
-    "vô_duyên", "xàm", "lừa_đảo", "mất", "đánh_rơi", "để quên", "sợ",
-    "buồn", "chán", "khóc", "bực", "phốt", "thiếu", "hỏng", "sai",
+    "chậm", "lỗi hệ_thống", "thất_vọng", "mệt_mỏi", "chập_chờn",
+    "kém", "tệ", "đắt", "ồn_ào", "chật_chội", "trượt môn",
+    "quá_tải", "bất_tiện", "ức_chế", "huhu",
+    "mất thời_gian", "dồn_dập", "áp_lực", "than_phiền",
+    "vô_duyên", "xàm", "lừa_đảo",
+    "buồn", "chán", "khóc", "bực", "phốt", "hỏng",
 ]
 
 # Từ khóa hậu quả nghiêm trọng (Severe Consequence Keywords) -> Bắt buộc hậu xử lý về Tiêu cực
@@ -364,6 +364,102 @@ class PhoBERTSentimentAnalyzer:
             probabilities=probabilities,
             backend=self.backend_status,
         )
+
+    def predict_batch(self, texts: List[str], batch_size: int = 32) -> List[SentimentResult]:
+        """Dự đoán theo lô (batch) trên danh sách văn bản để tăng tốc độ gán nhãn bộ dữ liệu lớn."""
+        if not texts or self.model is None or self.tokenizer is None:
+            return [self.predict(t) for t in texts]
+
+        import torch
+
+        cleaned_plains = [self.preprocessor.clean_text(t) for t in texts]
+        preprocessed_list = [self.preprocess_input(t) for t in texts]
+
+        # Chạy PhoBERT theo batch cho toàn bộ câu không rỗng
+        raw_probs_list: List[Dict[str, float]] = [
+            {"Tiêu cực": 0.05, "Bình thường": 0.90, "Tích cực": 0.05} for _ in texts
+        ]
+        valid_indices = [i for i, p in enumerate(preprocessed_list) if p]
+
+        for start in range(0, len(valid_indices), batch_size):
+            chunk_idx = valid_indices[start : start + batch_size]
+            chunk_texts = [preprocessed_list[i] for i in chunk_idx]
+            inputs = self.tokenizer(
+                chunk_texts,
+                return_tensors="pt",
+                truncation=True,
+                max_length=256,
+                padding=True,
+            ).to(self.device)
+            with torch.no_grad():
+                logits = self.model(**inputs).logits
+                probs_batch = torch.softmax(logits, dim=-1).cpu().tolist()
+            for idx_pos, p_vec in zip(chunk_idx, probs_batch):
+                raw_probs_list[idx_pos] = {
+                    self.id2label.get(c_i, LABELS[c_i]): float(val)
+                    for c_i, val in enumerate(p_vec)
+                }
+
+        results: List[SentimentResult] = []
+        for i, text in enumerate(texts):
+            preprocessed = preprocessed_list[i]
+            cleaned_plain = cleaned_plains[i]
+            if not preprocessed:
+                results.append(
+                    SentimentResult(
+                        raw_text=text,
+                        preprocessed_text="",
+                        label="Bình thường",
+                        confidence=0.90,
+                        confidence_percent=90.0,
+                        probabilities=raw_probs_list[i],
+                        backend=self.backend_status,
+                    )
+                )
+                continue
+
+            probs = dict(raw_probs_list[i])
+            _, conj, post_clause = self.preprocessor.extract_contrast_focus(cleaned_plain)
+            if conj and post_clause:
+                focus_segmented = self.preprocess_input(post_clause)
+                if focus_segmented:
+                    focus_probs = self._infer_raw_probabilities(focus_segmented)
+                    probs = {
+                        lbl: 0.30 * probs.get(lbl, 0.0) + 0.70 * focus_probs.get(lbl, 0.0)
+                        for lbl in LABELS
+                    }
+
+            is_hard_neg, severity, _ = self._detect_hard_negative_signals(
+                cleaned_plain, preprocessed
+            )
+            if is_hard_neg:
+                target_neg_prob = min(0.975, 0.86 + 0.02 * min(severity, 6))
+                final_neg = max(probs.get("Tiêu cực", 0.0), target_neg_prob)
+                remainder = max(0.0, 1.0 - final_neg)
+                probs = {
+                    "Tiêu cực": final_neg,
+                    "Bình thường": round(remainder * 0.65, 4),
+                    "Tích cực": round(remainder * 0.35, 4),
+                }
+
+            total_p = sum(probs.values()) or 1.0
+            probabilities = {
+                label: round(float(probs.get(label, 0.0) / total_p), 4) for label in LABELS
+            }
+            best_label = max(probabilities, key=probabilities.get)
+            confidence = round(float(probabilities[best_label]), 4)
+            results.append(
+                SentimentResult(
+                    raw_text=text,
+                    preprocessed_text=preprocessed,
+                    label=best_label,
+                    confidence=confidence,
+                    confidence_percent=round(confidence * 100.0, 2),
+                    probabilities=probabilities,
+                    backend=self.backend_status,
+                )
+            )
+        return results
 
     def predict_label_and_confidence(self, text: str) -> Tuple[str, float, str]:
         """Trả về tuple `(label, confidence_percent, preprocessed_text)` gọn nhẹ."""

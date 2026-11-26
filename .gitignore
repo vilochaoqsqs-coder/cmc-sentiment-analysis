@@ -5,6 +5,11 @@ model/cmc_phobert_sentiment/
 *.pt
 *.pth
 
+# Dữ liệu JSON thô chứa thông tin định danh cá nhân (PII) từ Facebook
+data/dataset_*.json
+data/crawled_posts.csv
+crawler/cmc_dataset_labeled.csv
+
 # Python cache & bytecode
 __pycache__/
 *.py[cod]
@@ -26,4 +31,3 @@ env/
 .idea/
 .DS_Store
 Thumbs.db
-

@@ -1,0 +1,215 @@
+{
+  "seed": 42,
+  "dataset_total_deduplicated": 1882,
+  "split_sizes": {
+    "train": 1317,
+    "validation": 283,
+    "test": 282
+  },
+  "class_distribution": {
+    "Bình thường": 1246,
+    "Tích cực": 364,
+    "Tiêu cực": 272
+  },
+  "gold_benchmark": {
+    "sample_size": 60,
+    "inter_annotator_cohen_kappa": 0.925,
+    "baseline_tfidf_lr": {
+      "accuracy": 0.65,
+      "macro_precision": 0.6631,
+      "macro_recall": 0.65,
+      "macro_f1": 0.626,
+      "weighted_f1": 0.626,
+      "confusion_matrix": [
+        [
+          20,
+          0,
+          0
+        ],
+        [
+          3,
+          12,
+          5
+        ],
+        [
+          10,
+          3,
+          7
+        ]
+      ],
+      "labels_order": [
+        "Tiêu cực",
+        "Bình thường",
+        "Tích cực"
+      ],
+      "per_class": {
+        "Tiêu cực": {
+          "precision": 0.6061,
+          "recall": 1.0,
+          "f1_score": 0.7547,
+          "support": 20
+        },
+        "Bình thường": {
+          "precision": 0.8,
+          "recall": 0.6,
+          "f1_score": 0.6857,
+          "support": 20
+        },
+        "Tích cực": {
+          "precision": 0.5833,
+          "recall": 0.35,
+          "f1_score": 0.4375,
+          "support": 20
+        }
+      }
+    },
+    "phobert_cmc": {
+      "accuracy": 0.9167,
+      "macro_precision": 0.9157,
+      "macro_recall": 0.9167,
+      "macro_f1": 0.9158,
+      "weighted_f1": 0.9158,
+      "confusion_matrix": [
+        [
+          20,
+          0,
+          0
+        ],
+        [
+          1,
+          17,
+          2
+        ],
+        [
+          0,
+          2,
+          18
+        ]
+      ],
+      "labels_order": [
+        "Tiêu cực",
+        "Bình thường",
+        "Tích cực"
+      ],
+      "per_class": {
+        "Tiêu cực": {
+          "precision": 0.9524,
+          "recall": 1.0,
+          "f1_score": 0.9756,
+          "support": 20
+        },
+        "Bình thường": {
+          "precision": 0.8947,
+          "recall": 0.85,
+          "f1_score": 0.8718,
+          "support": 20
+        },
+        "Tích cực": {
+          "precision": 0.9,
+          "recall": 0.9,
+          "f1_score": 0.9,
+          "support": 20
+        }
+      }
+    }
+  },
+  "heldout_test_split_baseline_tfidf_lr": {
+    "accuracy": 0.727,
+    "macro_precision": 0.6283,
+    "macro_recall": 0.6695,
+    "macro_f1": 0.6442,
+    "weighted_f1": 0.7369,
+    "confusion_matrix": [
+      [
+        23,
+        8,
+        10
+      ],
+      [
+        21,
+        146,
+        20
+      ],
+      [
+        6,
+        12,
+        36
+      ]
+    ],
+    "labels_order": [
+      "Tiêu cực",
+      "Bình thường",
+      "Tích cực"
+    ],
+    "per_class": {
+      "Tiêu cực": {
+        "precision": 0.46,
+        "recall": 0.561,
+        "f1_score": 0.5055,
+        "support": 41
+      },
+      "Bình thường": {
+        "precision": 0.8795,
+        "recall": 0.7807,
+        "f1_score": 0.8272,
+        "support": 187
+      },
+      "Tích cực": {
+        "precision": 0.5455,
+        "recall": 0.6667,
+        "f1_score": 0.6,
+        "support": 54
+      }
+    }
+  },
+  "validation_split_baseline_tfidf_lr": {
+    "accuracy": 0.7385,
+    "macro_precision": 0.6506,
+    "macro_recall": 0.6426,
+    "macro_f1": 0.6413,
+    "weighted_f1": 0.74,
+    "confusion_matrix": [
+      [
+        23,
+        13,
+        5
+      ],
+      [
+        21,
+        157,
+        9
+      ],
+      [
+        8,
+        18,
+        29
+      ]
+    ],
+    "labels_order": [
+      "Tiêu cực",
+      "Bình thường",
+      "Tích cực"
+    ],
+    "per_class": {
+      "Tiêu cực": {
+        "precision": 0.4423,
+        "recall": 0.561,
+        "f1_score": 0.4946,
+        "support": 41
+      },
+      "Bình thường": {
+        "precision": 0.8351,
+        "recall": 0.8396,
+        "f1_score": 0.8373,
+        "support": 187
+      },
+      "Tích cực": {
+        "precision": 0.6744,
+        "recall": 0.5273,
+        "f1_score": 0.5918,
+        "support": 55
+      }
+    }
+  },
+  "phobert_backend": "Fine-tuned PhoBERT (cmc_phobert_sentiment) [CPU] + Hard-Neg PostProcessor"
+}
