@@ -19,7 +19,7 @@
 - **PHẦN I. TỔNG QUAN** (`1.1. Lý do chọn đề tài` · `1.2. Mục tiêu, phạm vi & yêu cầu phi chức năng` · `1.3. Phân công công việc & mã nguồn`)
 - **PHẦN II. PHÂN TÍCH BÀI TOÁN THỰC TẾ**
   - `2.1. Phát biểu bài toán & tính bất đối xứng của sai lầm phân loại`
-  - `2.2. Dữ liệu thu thập` (Nguồn, 9 thuộc tính, Phân tích EDA trên 1.890 bản ghi)
+  - `2.2. Dữ liệu thu thập` (Nguồn, 9 thuộc tính, Phân tích EDA trên `1,921` bản ghi)
   - `2.3. Quy trình làm sạch & chống rò rỉ dữ liệu` (Loại bỏ 751 bài PR Fanpage, ẩn danh PII `SHA-256` / `[PHONE]` / `[EMAIL]` / `[MSSV]`, kiểm soát `teencode.json`, khử trùng lặp còn `1,913` mẫu duy nhất, chia phân tầng `70/15/15` với `SEED = 42` & bộ chuẩn độc lập `Gold Benchmark N = 60`, `Cohen's Kappa = 0.9250`)
   - `2.4. Mô hình hóa` (Đối sánh 4 cấu hình: `Dummy Majority`, `TF-IDF + Balanced LR`, `PhoBERT thuần`, `PhoBERT + Hậu xử lý ngữ nghĩa 3 cấp độ`)
   - `2.5. Phương pháp đánh giá mô hình` (`Macro-F1`, `Recall lớp Tiêu cực`, `Cohen's Kappa`, `Paired Bootstrap 2.000 resamples`)
