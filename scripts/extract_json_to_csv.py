@@ -1,14 +1,14 @@
 """
-Script đọc các file `dataset_*.json` trong thư mục `data/`, kết hợp dữ liệu mới cào từ Group,
+Script đọc các file `dataset_*.json` trong thư mục `data/raw/`, kết hợp dữ liệu mới cào từ Group,
 thực hiện:
 1. Loại bỏ các bài đăng PR/thông báo chính thức từ Fanpage nhà trường (`TruongDaiHocCMC`, `ctsv.cmcuni`),
    chỉ giữ lại thảo luận của sinh viên (bài đăng trên Group SV + toàn bộ bình luận của SV).
 2. Băm ẩn danh ID (`hash_record_id`) và che thông tin cá nhân PII (`[PHONE]`, `[EMAIL]`, `[MSSV]`).
 3. Chuẩn hóa teencode đồng bộ qua `VietnameseTextPreprocessor` (`model/preprocess.py`).
-4. Xuất ra `data/cmc_dataset_clean.csv`.
+4. Xuất ra `data/processed/cmc_dataset_clean.csv`.
 
 Cách chạy:
-    python data/extract_json_to_csv.py
+    python scripts/extract_json_to_csv.py
 """
 
 import csv

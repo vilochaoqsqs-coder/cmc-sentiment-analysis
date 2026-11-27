@@ -2,10 +2,10 @@
 Script phân loại chủ đề (theo Regex ranh giới từ) và gán nhãn cảm xúc 3 lớp
 (`Tích cực`, `Bình thường`, `Tiêu cực`) bằng mô hình PhoBERT fine-tuned thực tế
 (`model/cmc_phobert_sentiment`, `use_pretrained_backbone=True`) trên toàn bộ bản ghi
-trong `data/cmc_dataset_clean.csv`, xuất ra `data/cmc_dataset_labeled.csv`.
+trong `data/processed/cmc_dataset_clean.csv`, xuất ra `data/processed/cmc_dataset_labeled.csv`.
 
 Cách chạy:
-    python data/label_dataset.py
+    python scripts/label_dataset.py
 """
 
 import csv

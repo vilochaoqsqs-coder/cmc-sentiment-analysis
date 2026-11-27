@@ -4,10 +4,10 @@ Script tạo 150 câu mẫu Tiêu cực khó (Hard Negatives) ở 3 cấp độ:
 2. 50 câu Khen chê lẫn lộn với từ chuyển ý (25 câu SV trường CMC + 25 câu Đời sống/Mua sắm).
 3. 50 câu Mỉa mai châm biếm & hậu quả nghiêm trọng (25 câu SV trường CMC + 25 câu Đời sống/Mua sắm).
 
-Nối trực tiếp 150 câu vào `data/cmc_dataset_labeled.csv` để phục vụ fine-tune lại mô hình khi cần.
+Nối trực tiếp 150 câu vào `data/processed/cmc_dataset_labeled.csv` để phục vụ fine-tune lại mô hình khi cần.
 
 Cách chạy:
-    python data/append_hard_negatives.py
+    python scripts/append_hard_negatives.py
 """
 
 import csv
