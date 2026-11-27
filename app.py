@@ -64,7 +64,7 @@ def inject_theme_and_header(enable_3d_banner: bool = True) -> None:
 
 
 @st.cache_resource(show_spinner="Đang khởi tạo mô hình phân tích cảm xúc PhoBERT...")
-def load_phobert_analyzer() -> PhoBERTSentimentAnalyzer:
+def load_phobert_analyzer(_version: str = "v2.1_profanity") -> PhoBERTSentimentAnalyzer:
     """Nạp mô hình PhoBERT một lần duy nhất vào bộ nhớ cache."""
     return PhoBERTSentimentAnalyzer(
         model_name_or_path=DEFAULT_MODEL_DIR,

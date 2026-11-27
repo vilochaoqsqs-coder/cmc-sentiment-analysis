@@ -173,6 +173,29 @@ class VietnameseTextPreprocessor:
         res = self.normalize_teencode(res)
         return re.sub(r"\s+", " ", res).strip()
 
+    @staticmethod
+    def _normalize_obfuscated_profanity(text: str) -> str:
+        """Giải mã các kiểu viết lách dấu sao/dấu chấm hoặc kéo dài âm của từ chửi thề tiếng Việt."""
+        rules = [
+            (r"\b[đd][\*\.\-_]+o\b", "đéo"),
+            (r"\b[đd][\*\.\-_]+t\b", "địt"),
+            (r"\bl[\*\.\-_]+n\b", "lồn"),
+            (r"\bc[\*\.\-_]+c\b", "cặc"),
+            (r"\b[đd][\*\.\-_]+m+\b", "đm"),
+            (r"\bv[\*\.\-_]+l+\b", "vl"),
+            (r"\bv[\*\.\-_]*c[\*\.\-_]*l+\b", "vcl"),
+            (r"\bng+u+\b", "ngu"),
+            (r"\bdố+t+\b", "dốt"),
+            (r"\bv+l{2,}\b", "vl"),
+            (r"\bvcl+\b", "vcl"),
+            (r"\bvkl+\b", "vkl"),
+            (r"\bđéo+\b", "đéo"),
+        ]
+        res = text
+        for pat, rep in rules:
+            res = re.sub(pat, rep, res)
+        return res
+
     def clean_text(self, text: str) -> str:
         """Làm sạch văn bản thô để đưa vào bộ phân tích mô hình (chữ thường, loại bỏ ký tự nhiễu & PII)."""
         if not text:
@@ -180,12 +203,14 @@ class VietnameseTextPreprocessor:
         text = anonymize_pii(text)
         text = URL_REGEX.sub(" ", text)
         text = text.lower().strip()
+        text = self._normalize_obfuscated_profanity(text)
         # Giảm các ký tự kéo dài liên tiếp (vd: "quáaaaa" -> "quá")
         text = re.sub(
             r"([a-zàáảãạăắằẳẵặâấầẩẫậèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựỳýỷỹỵđ])\1{2,}",
             r"\1",
             text,
         )
+        text = self._normalize_obfuscated_profanity(text)
         # Xóa các placeholder PII để không gây nhiễu token của PhoBERT
         text = re.sub(r"\[(phone|email|mssv)\]", " ", text)
         text = re.sub(

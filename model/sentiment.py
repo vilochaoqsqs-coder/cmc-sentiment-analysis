@@ -81,6 +81,49 @@ SEVERE_NEGATIVE_KEYWORDS: List[str] = [
     "sập web", "rớt mạng", "mất mạng", "không vào được", "trừ điểm oan",
 ]
 
+# Cấp độ 4: Từ ngữ chửi thề, văng tục, xúc phạm nhân phẩm/trí tuệ & cụm không dấu tiêu cực
+PROFANITY_AND_INSULT_TERMS: List[str] = [
+    # Chửi thề & viết tắt văng tục phổ biến
+    "địt", "đéo", "dell", "đel", "đếch", "đách",
+    "đm", "dm", "đmm", "dmm", "đcmm", "dcmm", "đkm", "dkm", "đcm", "dcm",
+    "cmn", "cmm", "cc", "cl", "clm", "clgt", "cdgt",
+    "cặc", "lồn", "buồi", "đĩ", "cứt", "như cứt", "như hạch", "như cc", "như cl",
+    "quần què", "củ chuối", "vãi cứt", "mẹ kiếp", "khốn kiếp", "tiên sư", "tổ sư",
+    "chết tiệt", "chó chết", "chó đẻ", "chó má", "đồ chó", "con chó", "thằng chó", "lũ chó", "bọn chó",
+    # Xúc phạm trí tuệ, nhân cách, thái độ
+    "ngu", "ngu ngốc", "ngu dốt", "ngu xuẩn", "ngu si", "ngu học",
+    "dốt", "dốt nát", "óc chó", "óc lợn", "óc bò",
+    "não tàn", "não phẳng", "não ngắn", "não tôm", "thiểu năng", "đần", "đần độn",
+    "khùng", "thần kinh", "đồ điên", "bị điên", "phát điên", "dở hơi", "ngáo", "ngáo đá",
+    "hãm", "hãm tài", "hãm l", "xàm l", "nhảm nhí", "vớ vẩn", "tào lao",
+    "vô học", "mất dạy", "vô văn hóa", "vô ý thức", "vô trách nhiệm", "vô liêm sỉ",
+    "bố láo", "láo toét", "mặt dày", "trơ trẽn", "khốn nạn", "bỉ ổi", "đê tiện", "hèn hạ",
+    "rác rưởi", "như rác", "quá rác", "rác thật", "phế vật", "ăn hại", "vô dụng", "cặn bã",
+    "nhục", "nhục nhã", "cút", "biến đi", "biến mẹ", "câm mồm", "im mồm",
+    "hút máu", "bào tiền", "chặt chém", "tắc trách", "quan liêu", "hách dịch", "lồi lõm", "khinh người",
+    # Cụm gõ nhanh không dấu mang nghĩa chửi/tiêu cực rõ rệt
+    "ngu vl", "ngu vcl", "ngu vkl", "chan vl", "met vl", "te vl", "lag vl", "dat vl", "cay vl", "buc vl",
+    "uc che", "buc minh", "mat day", "vo hoc", "khon nan", "rac ruoi", "oc cho", "nao tan", "bo lao",
+    "deo hieu", "deo duoc", "deo on", "nhu cut", "nhu hach", "quan que",
+    "do dien", "thang dien", "con dien", "thang ngu", "con ngu", "bon ngu", "lu ngu", "do ngu", "do dot", "cam mom",
+]
+
+PROFANITY_REGEX: re.Pattern = re.compile(
+    r"(?<!\w)(?:"
+    + "|".join(re.escape(t) for t in sorted(PROFANITY_AND_INSULT_TERMS, key=len, reverse=True))
+    + r")(?!\w)"
+)
+
+# Từ cảm thán lóng mạnh ('vl', 'vcl', 'vkl', 'vcđ', 'vđ', 'vãi chưởng', 'vãi đái')
+SLANG_INTENSIFIER_REGEX: re.Pattern = re.compile(
+    r"(?<!\w)(?:vl|vcl|vkl|vcđ|vđ|vãi\s+chưởng|vãi\s+đái|vãi\s+l|vãi\s+c)(?!\w)"
+)
+POSITIVE_SLANG_CONTEXT_REGEX: re.Pattern = re.compile(
+    r"(?<!không\s)(?<!chẳng\s)(?<!chả\s)(?<!chưa\s)\b"
+    r"(?:đẹp|xịn|ngon|đỉnh|hay|mượt|vui|giỏi|nhanh|thích|mát|tốt|ổn|xinh|cháy|cuốn|mạnh|rẻ|nhiệt\s+tình)"
+    r"\s+(?:vl|vcl|vkl|vcđ|vđ|vãi\s+chưởng|vãi)(?!\w)"
+)
+
 # Các mẫu cấu trúc Mỉa mai / Châm biếm (Sarcasm / Irony Regex Patterns)
 SARCASM_PATTERNS: List[re.Pattern] = [
     # 1. "Tuyệt vời quá cơ", "xịn quá cơ", "nhanh quá cơ", "nhiệt tình quá cơ"...
@@ -197,7 +240,16 @@ class PhoBERTSentimentAnalyzer:
         reasons: List[str] = []
         severity = 0
 
-        # 1. Kiểm tra từ khóa hậu quả nghiêm trọng (Severe Consequence Keywords)
+        # 1. Kiểm tra Cấp độ 4: Từ chửi thề, xúc phạm, mạt sát & tiếng lóng tiêu cực
+        for m_prof in PROFANITY_REGEX.finditer(cleaned_plain):
+            severity += 5
+            reasons.append(f"profanity_or_insult:{m_prof.group(0)}")
+
+        if SLANG_INTENSIFIER_REGEX.search(cleaned_plain) and not POSITIVE_SLANG_CONTEXT_REGEX.search(cleaned_plain):
+            severity += 4
+            reasons.append("negative_slang_intensifier")
+
+        # 2. Kiểm tra từ khóa hậu quả nghiêm trọng (Severe Consequence Keywords)
         for kw in SEVERE_NEGATIVE_KEYWORDS:
             kw_plain = kw.replace("_", " ")
             if re.search(rf"\b{re.escape(kw_plain)}\b", cleaned_plain) or (
@@ -232,9 +284,16 @@ class PhoBERTSentimentAnalyzer:
         _, conj, post_clause = self.preprocessor.extract_contrast_focus(cleaned_plain)
         if conj and post_clause:
             # Kiểm tra xem mệnh đề sau từ chuyển ý ("nhưng", "cơ mà", "tiếc là", "tuy nhiên"...) có mang nghĩa tiêu cực không
-            post_has_neg_word = any(
-                re.search(rf"\b{re.escape(nk.replace('_', ' '))}\b", post_clause)
-                for nk in (NEGATIVE_KEYWORDS + SEVERE_NEGATIVE_KEYWORDS)
+            post_has_neg_word = (
+                bool(PROFANITY_REGEX.search(post_clause))
+                or (
+                    bool(SLANG_INTENSIFIER_REGEX.search(post_clause))
+                    and not bool(POSITIVE_SLANG_CONTEXT_REGEX.search(post_clause))
+                )
+                or any(
+                    re.search(rf"\b{re.escape(nk.replace('_', ' '))}\b", post_clause)
+                    for nk in (NEGATIVE_KEYWORDS + SEVERE_NEGATIVE_KEYWORDS)
+                )
             )
             post_has_negation = any(
                 re.search(rf"\b{re.escape(nw)}\b", post_clause)
@@ -344,6 +403,14 @@ class PhoBERTSentimentAnalyzer:
                 "Bình thường": round(remainder * 0.65, 4),
                 "Tích cực": round(remainder * 0.35, 4),
             }
+        elif POSITIVE_SLANG_CONTEXT_REGEX.search(cleaned_plain):
+            final_pos = max(probs.get("Tích cực", 0.0), 0.91)
+            remainder = max(0.0, 1.0 - final_pos)
+            probs = {
+                "Tiêu cực": round(remainder * 0.25, 4),
+                "Bình thường": round(remainder * 0.75, 4),
+                "Tích cực": final_pos,
+            }
 
         # Chuẩn hóa lại tổng xác suất = 1.0
         total_p = sum(probs.values()) or 1.0
@@ -440,6 +507,14 @@ class PhoBERTSentimentAnalyzer:
                     "Tiêu cực": final_neg,
                     "Bình thường": round(remainder * 0.65, 4),
                     "Tích cực": round(remainder * 0.35, 4),
+                }
+            elif POSITIVE_SLANG_CONTEXT_REGEX.search(cleaned_plain):
+                final_pos = max(probs.get("Tích cực", 0.0), 0.91)
+                remainder = max(0.0, 1.0 - final_pos)
+                probs = {
+                    "Tiêu cực": round(remainder * 0.25, 4),
+                    "Bình thường": round(remainder * 0.75, 4),
+                    "Tích cực": final_pos,
                 }
 
             total_p = sum(probs.values()) or 1.0

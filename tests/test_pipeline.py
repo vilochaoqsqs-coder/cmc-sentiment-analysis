@@ -86,6 +86,30 @@ class TestSentimentInference(unittest.TestCase):
         res = self.analyzer.predict("Thầy giảng bài dễ hiểu cực kỳ, phòng thực hành hiện đại.")
         self.assertEqual(res.label, "Tích cực")
 
+    def test_profanity_insults_and_slang(self) -> None:
+        negative_curses = [
+            "ngu vl",
+            "nguuuu vlll",
+            "dốt vcl",
+            "làm ăn như cc",
+            "đ*o hiểu xếp lịch kiểu gì",
+            "óc chó thực sự",
+            "lag vl",
+            "chan vl",
+            "thái độ bố láo mất dạy",
+        ]
+        for s in negative_curses:
+            res = self.analyzer.predict(s)
+            self.assertEqual(res.label, "Tiêu cực", msg=f"Failed on negative curse: {s} -> {res.label}")
+
+        # Tiếng lóng đi kèm tính từ khen ngợi vẫn phải là Tích cực
+        pos_slang = self.analyzer.predict("Phòng thực hành máy tính mới xịn vl")
+        self.assertEqual(pos_slang.label, "Tích cực")
+
+        # Từ thông thường có âm gần giống ('đi ngủ', 'mọi người') không bị bắt nhầm thành 'ngu'
+        neutral_normal = self.analyzer.predict("Mọi người hôm nay đi ngủ lúc mấy giờ vậy?")
+        self.assertNotEqual(neutral_normal.label, "Tiêu cực")
+
 
 if __name__ == "__main__":
     unittest.main()

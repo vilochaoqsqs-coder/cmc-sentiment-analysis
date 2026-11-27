@@ -57,16 +57,6 @@ def run_daily_update(
             "Vui lòng kiểm tra lại biến APIFY_API_TOKEN."
         )
 
-    try:
-        from apify_client import ApifyClient
-    except ImportError as exc:
-        raise ImportError(
-            "Chưa cài đặt thư viện `apify-client`. Vui lòng chạy `pip install apify-client`."
-        ) from exc
-
-    print("🚀 Bắt đầu cào dữ liệu mới từ Facebook Group...")
-    client = ApifyClient(apify_token)
-
     run_input = {
         "startUrls": [{"url": group_url}],
         "resultsLimit": results_limit,
@@ -75,14 +65,31 @@ def run_daily_update(
     }
 
     print(f"⏳ Đang đợi Apify thu thập {results_limit} bài mới nhất từ {group_url}...")
-    run = client.actor("2chN8UQcH1CfxLRNE").call(run_input=run_input)
-    dataset_id = (
-        getattr(run, "default_dataset_id", None)
-        or getattr(run, "defaultDatasetId", None)
-        or (run.get("defaultDatasetId") if isinstance(run, dict) else None)
-    )
-    items = list(client.dataset(dataset_id).iterate_items())
-    items = [item.model_dump() if hasattr(item, "model_dump") else dict(item) for item in items]
+    try:
+        from apify_client import ApifyClient
+
+        client = ApifyClient(apify_token)
+        run = client.actor("2chN8UQcH1CfxLRNE").call(run_input=run_input)
+        dataset_id = (
+            getattr(run, "default_dataset_id", None)
+            or getattr(run, "defaultDatasetId", None)
+            or (run.get("defaultDatasetId") if isinstance(run, dict) else None)
+        )
+        items = list(client.dataset(dataset_id).iterate_items())
+        items = [item.model_dump() if hasattr(item, "model_dump") else dict(item) for item in items]
+    except ImportError:
+        import requests
+
+        resp = requests.post(
+            "https://api.apify.com/v2/acts/2chN8UQcH1CfxLRNE/run-sync-get-dataset-items",
+            params={"token": apify_token},
+            json=run_input,
+            timeout=300,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        items = data if isinstance(data, list) else []
+
     print(f"📥 Đã tải về {len(items)} bài đăng từ Apify.")
 
     if CSV_PATH.exists():
