@@ -20,7 +20,10 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from crawler.daily_pipeline import run_daily_update
+import pandas as pd
+
+from crawler.daily_pipeline import CSV_PATH, run_daily_update
+from model.alerting import AlertThresholds, evaluate_recent_window_alert
 
 logging.basicConfig(
     level=logging.INFO,
@@ -36,9 +39,22 @@ def scheduled_job() -> None:
     try:
         new_records = run_daily_update()
         logger.info(
-            "Hoàn tất Daily Cronjob! Đã thêm mới %d bản ghi vào data/cmc_dataset_labeled.csv.",
+            "Hoàn tất Daily Cronjob! Đã thêm mới %d bản ghi vào data/processed/cmc_dataset_labeled.csv.",
             new_records,
         )
+        if CSV_PATH.exists():
+            df_latest = pd.read_csv(CSV_PATH, encoding="utf-8-sig")
+            recent_alert = evaluate_recent_window_alert(
+                df_latest,
+                thresholds=AlertThresholds.from_env(),
+            )
+            if recent_alert.is_triggered:
+                logger.warning(
+                    "[%s] %s — %s",
+                    recent_alert.level_label_vn.upper(),
+                    recent_alert.title,
+                    recent_alert.message,
+                )
     except Exception as exc:
         logger.error("Lỗi khi thực thi run_daily_update(): %s", exc)
 

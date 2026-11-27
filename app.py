@@ -6,13 +6,27 @@ Chạy ứng dụng:
 
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from typing import Optional
+
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-import streamlit.components.v1 as components
 
 from crawler.daily_pipeline import run_daily_update
+from model.alerting import (
+    ALERT_LOG_PATH,
+    AlertSummary,
+    AlertThresholds,
+    detect_time_spikes,
+    detect_topic_hotspots,
+    evaluate_recent_window_alert,
+    evaluate_sentiment_alert,
+    extract_priority_negative_records,
+    get_topic_recommendation,
+    record_alert_log,
+)
 from model.sentiment import DEFAULT_MODEL_DIR, PhoBERTSentimentAnalyzer
+from scripts.label_dataset import classify_topic
 
 BASE_DIR = Path(__file__).resolve().parent
 LABELED_DATA_PATH = BASE_DIR / "data" / "processed" / "cmc_dataset_labeled.csv"
@@ -25,6 +39,13 @@ COLOR_MAP = {
     "Tích cực": "#10B981",     # Xanh ngọc
     "Bình thường": "#0EA5E9",  # Xanh da trời
     "Tiêu cực": "#EF4444",     # Đỏ cảnh báo
+}
+
+ALERT_LEVEL_COLORS = {
+    "🚨 Khẩn cấp": "#DC2626",
+    "⚠️ Cảnh báo": "#F59E0B",
+    "🔍 Mẫu nhỏ": "#64748B",
+    "✅ Ổn định": "#10B981",
 }
 
 SENTIMENT_META = {
@@ -56,8 +77,11 @@ def inject_theme_and_header(enable_3d_banner: bool = True) -> None:
         st.markdown(f"<style>{css_content}</style>", unsafe_allow_html=True)
 
     if enable_3d_banner and THREE_HERO_PATH.exists():
-        three_html = THREE_HERO_PATH.read_text(encoding="utf-8")
-        components.html(three_html, height=158, scrolling=False)
+        st.iframe(
+            THREE_HERO_PATH,
+            height=158,
+            alt="Banner 3D Phân tích Quan điểm Sinh viên Đại học CMC",
+        )
     else:
         st.markdown("### 🎓 Phân tích Quan điểm Sinh viên Đại học CMC")
         st.caption("Theo dõi xu hướng thảo luận tích cực, bình thường và tiêu cực từ cộng đồng sinh viên.")
@@ -107,6 +131,32 @@ def load_labeled_dataset(csv_path: Path) -> pd.DataFrame:
     return df
 
 
+def render_sentiment_alert_banner(
+    summary: AlertSummary,
+    show_actions: bool = True,
+    show_when_normal: bool = False,
+) -> None:
+    """Hiển thị băng rôn cảnh báo khi tỷ lệ thảo luận tiêu cực vượt ngưỡng cho phép."""
+    if summary.total_count == 0:
+        return
+
+    body_lines = [summary.message]
+    if show_actions and summary.is_triggered and summary.recommended_actions:
+        rec_items = "\n".join(f"- {act}" for act in summary.recommended_actions[:2])
+        body_lines.append(f"**Khuyến nghị xử lý:**\n{rec_items}")
+
+    body_md = "\n\n".join(body_lines)
+
+    if summary.level == "critical":
+        st.error(body_md, title=summary.title, icon="🚨")
+    elif summary.level == "warning":
+        st.warning(body_md, title=summary.title, icon="⚠️")
+    elif summary.level == "low_sample":
+        st.info(body_md, title=summary.title, icon="🔍")
+    elif show_when_normal:
+        st.success(body_md, title=summary.title, icon="✅")
+
+
 def render_verdict_card(
     title: str,
     description: str,
@@ -149,7 +199,12 @@ def render_kpi_row(df_subset: pd.DataFrame) -> None:
     k1.metric("💬 Tổng thảo luận", f"{total:,}", f"{post_cnt:,} bài đăng · {cmt_cnt:,} bình luận")
     k2.metric("😊 Tích cực", f"{pos_cnt:,}", f"{(pos_cnt / total * 100) if total else 0:.1f}%")
     k3.metric("😐 Bình thường", f"{neu_cnt:,}", f"{(neu_cnt / total * 100) if total else 0:.1f}%")
-    k4.metric("😟 Tiêu cực", f"{neg_cnt:,}", f"{(neg_cnt / total * 100) if total else 0:.1f}%")
+    k4.metric(
+        "😟 Tiêu cực",
+        f"{neg_cnt:,}",
+        f"{(neg_cnt / total * 100) if total else 0:.1f}%",
+        delta_color="inverse",
+    )
 
 
 def render_charts_row(df_subset: pd.DataFrame, key_prefix: str) -> None:
@@ -183,7 +238,7 @@ def render_charts_row(df_subset: pd.DataFrame, key_prefix: str) -> None:
             showlegend=True,
             legend_title_text="",
         )
-        st.plotly_chart(fig_pie, use_container_width=True, key=f"{key_prefix}_pie")
+        st.plotly_chart(fig_pie, width="stretch", key=f"{key_prefix}_pie")
 
     with c2:
         st.markdown("##### 📊 Phân bố theo chủ đề thảo luận")
@@ -210,7 +265,7 @@ def render_charts_row(df_subset: pd.DataFrame, key_prefix: str) -> None:
             margin=dict(t=15, b=15, l=10, r=10),
             legend_title_text="",
         )
-        st.plotly_chart(fig_bar, use_container_width=True, key=f"{key_prefix}_bar")
+        st.plotly_chart(fig_bar, width="stretch", key=f"{key_prefix}_bar")
 
 
 def render_trend_chart(df_subset: pd.DataFrame) -> None:
@@ -263,13 +318,13 @@ def render_trend_chart(df_subset: pd.DataFrame) -> None:
         margin=dict(t=10, b=15, l=10, r=10),
         legend_title_text="",
     )
-    st.plotly_chart(fig_trend, use_container_width=True, key="dashboard_trend")
+    st.plotly_chart(fig_trend, width="stretch", key="dashboard_trend")
 
 
-def render_clean_table(df_subset: pd.DataFrame) -> None:
+def render_clean_table(df_subset: pd.DataFrame, key: Optional[str] = None) -> None:
     """Hiển thị bảng danh sách thảo luận gọn gàng, lược bỏ cột ID kỹ thuật."""
     display_df = df_subset.copy()
-    if "local_dt" in display_df.columns and display_df["local_dt"].notna().any():
+    if "local_dt" in display_df.columns and display_df["local_dt"].notna().any() and "priority_score" not in display_df.columns:
         display_df = display_df.sort_values("local_dt", ascending=False)
 
     type_map = {"post": "Bài đăng", "comment": "Bình luận"}
@@ -278,15 +333,23 @@ def render_clean_table(df_subset: pd.DataFrame) -> None:
     if "confidence" in display_df.columns:
         display_df["conf_pct"] = (display_df["confidence"] * 100).round(1).astype(str) + "%"
 
-    cols = [
-        c for c in ["time_display", "type_vn", "topic", "content", "label", "conf_pct", "likes"]
-        if c in display_df.columns
+    candidate_cols = [
+        "time_display",
+        "type_vn",
+        "topic",
+        "content",
+        "label",
+        "conf_pct",
+        "likes",
+        "priority_score",
     ]
+    cols = [c for c in candidate_cols if c in display_df.columns]
     st.dataframe(
         display_df[cols],
-        use_container_width=True,
+        width="stretch",
         hide_index=True,
         height=390,
+        key=key,
         column_config={
             "time_display": st.column_config.TextColumn("Thời gian"),
             "type_vn": st.column_config.TextColumn("Loại"),
@@ -295,12 +358,17 @@ def render_clean_table(df_subset: pd.DataFrame) -> None:
             "label": st.column_config.TextColumn("Quan điểm"),
             "conf_pct": st.column_config.TextColumn("Độ tin cậy"),
             "likes": st.column_config.NumberColumn("Lượt thích"),
+            "priority_score": st.column_config.NumberColumn("Điểm ưu tiên", format="%.1f"),
         },
     )
 
 
-def render_tab_dashboard(df: pd.DataFrame) -> None:
-    """Tab 1: Tổng quan toàn bộ dữ liệu thảo luận."""
+def render_tab_dashboard(
+    df: pd.DataFrame,
+    thresholds: AlertThresholds,
+    enable_alerts: bool = True,
+) -> None:
+    """Tab 1: Tổng quan toàn bộ dữ liệu thảo luận kèm phát hiện cảnh báo tự động."""
     if df.empty:
         st.error("Không tìm thấy dữ liệu thảo luận.")
         return
@@ -321,16 +389,62 @@ def render_tab_dashboard(df: pd.DataFrame) -> None:
     with f4:
         keyword = st.text_input("Tìm từ khóa", placeholder="Nhập từ khóa (vd: học phí, clb, tín chỉ...)")
 
-    filtered_df = df.copy()
+    # Tập ngữ cảnh đánh giá tỷ lệ cảm xúc công bằng trước khi lọc riêng 1 nhãn cảm xúc
+    context_df = df.copy()
     if selected_type != "all":
-        filtered_df = filtered_df[filtered_df["type"] == selected_type]
+        context_df = context_df[context_df["type"] == selected_type]
     if selected_topic != "Tất cả chủ đề":
-        filtered_df = filtered_df[filtered_df["topic"] == selected_topic]
-    if selected_label != "Tất cả":
-        filtered_df = filtered_df[filtered_df["label"] == selected_label]
+        context_df = context_df[context_df["topic"] == selected_topic]
     if keyword.strip():
         kw = keyword.strip().lower()
-        filtered_df = filtered_df[filtered_df["content"].fillna("").str.lower().str.contains(kw, na=False)]
+        context_df = context_df[context_df["content"].fillna("").str.lower().str.contains(kw, na=False)]
+
+    filtered_df = (
+        context_df[context_df["label"] == selected_label].copy()
+        if selected_label != "Tất cả"
+        else context_df
+    )
+
+    if enable_alerts and not context_df.empty:
+        scope_parts = []
+        if selected_topic != "Tất cả chủ đề":
+            scope_parts.append(f"Chủ đề: {selected_topic}")
+        if keyword.strip():
+            scope_parts.append(f"Từ khóa: '{keyword.strip()}'")
+        if selected_type != "all":
+            scope_parts.append("Bài đăng" if selected_type == "post" else "Bình luận")
+        scope_label = " · ".join(scope_parts) if scope_parts else "Toàn bộ dữ liệu"
+
+        alert_summary = evaluate_sentiment_alert(
+            context_df,
+            scope_name=scope_label,
+            thresholds=thresholds,
+        )
+        if alert_summary.is_triggered or alert_summary.level == "low_sample":
+            render_sentiment_alert_banner(alert_summary, show_actions=True)
+        elif selected_topic == "Tất cả chủ đề":
+            # Khi tổng thể toàn trường ổn định nhưng có chủ đề con vượt ngưỡng -> Nhắc điểm nóng cục bộ
+            hotspots = detect_topic_hotspots(context_df, thresholds=thresholds)
+            triggered_hotspots = hotspots[hotspots["level"].isin(["critical", "warning"])]
+            if not triggered_hotspots.empty:
+                top_row = triggered_hotspots.iloc[0]
+                crit_n = int((triggered_hotspots["level"] == "critical").sum())
+                warn_n = int((triggered_hotspots["level"] == "warning").sum())
+                hotspot_list = ", ".join(
+                    f"**{r['topic']}** ({r['neg_pct']:.1f}%)"
+                    for _, r in triggered_hotspots.head(3).iterrows()
+                )
+                alert_fn = st.error if crit_n > 0 else st.warning
+                alert_icon = "🚨" if crit_n > 0 else "⚠️"
+                alert_fn(
+                    f"Tỷ lệ tiêu cực trung bình toàn trường đang ở mức **{alert_summary.neg_pct:.1f}%** (ổn định), "
+                    f"nhưng phát hiện **{len(triggered_hotspots)} chủ đề vượt ngưỡng cảnh báo** "
+                    f"({crit_n} khẩn cấp · {warn_n} cảnh báo): {hotspot_list}.\n\n"
+                    f"👉 **Ưu tiên kiểm tra:** {top_row['recommendation']} "
+                    f"*(Xem chi tiết tại tab **🚨 Cảnh báo Tiêu cực**)*.",
+                    title=f"Phát hiện điểm nóng tiêu cực cục bộ — Cao nhất: {top_row['topic']} ({top_row['neg_pct']:.1f}%)",
+                    icon=alert_icon,
+                )
 
     render_kpi_row(filtered_df)
 
@@ -341,11 +455,15 @@ def render_tab_dashboard(df: pd.DataFrame) -> None:
     render_charts_row(filtered_df, key_prefix="all")
     render_trend_chart(filtered_df)
     st.markdown(f"##### 📋 Danh sách thảo luận ({len(filtered_df):,} bản ghi)")
-    render_clean_table(filtered_df)
+    render_clean_table(filtered_df, key="table_all")
 
 
-def render_tab_today_sentiment(df: pd.DataFrame) -> None:
-    """Tab 2: Phân tích quan điểm sinh viên trong ngày hôm nay."""
+def render_tab_today_sentiment(
+    df: pd.DataFrame,
+    thresholds: AlertThresholds,
+    enable_alerts: bool = True,
+) -> None:
+    """Tab 2: Phân tích quan điểm sinh viên trong ngày hôm nay kèm cảnh báo bùng phát."""
     today_vn = datetime.now(VN_TZ).date()
     time_df = df.dropna(subset=["local_date"]).copy() if "local_date" in df.columns else pd.DataFrame()
 
@@ -381,6 +499,14 @@ def render_tab_today_sentiment(df: pd.DataFrame) -> None:
         )
         return
 
+    if enable_alerts:
+        day_alert = evaluate_sentiment_alert(
+            day_df,
+            scope_name=f"Thảo luận {date_label}",
+            thresholds=thresholds,
+        )
+        render_sentiment_alert_banner(day_alert, show_actions=True)
+
     total_day = len(day_df)
     pos_cnt = int((day_df["label"] == "Tích cực").sum())
     neu_cnt = int((day_df["label"] == "Bình thường").sum())
@@ -408,11 +534,225 @@ def render_tab_today_sentiment(df: pd.DataFrame) -> None:
     render_kpi_row(day_df)
     render_charts_row(day_df, key_prefix="today")
     st.markdown(f"##### 📋 Chi tiết thảo luận {date_label} ({total_day:,} bản ghi)")
-    render_clean_table(day_df)
+    render_clean_table(day_df, key="table_today")
 
 
-def render_tab_live_ai(analyzer: PhoBERTSentimentAnalyzer) -> None:
-    """Tab 3: Phân tích trực tiếp câu bình luận/bài viết bất kỳ của sinh viên."""
+def render_tab_alerts(df: pd.DataFrame, thresholds: AlertThresholds) -> None:
+    """Tab 3: Trung tâm Cảnh báo Sớm & Giám sát Điểm nóng Tiêu cực."""
+    if df.empty:
+        st.error("Chưa có dữ liệu thảo luận để phân tích cảnh báo.")
+        return
+
+    overall_alert = evaluate_sentiment_alert(df, scope_name="Toàn bộ dữ liệu", thresholds=thresholds)
+    recent_alert = evaluate_recent_window_alert(df, thresholds=thresholds)
+    hotspots_df = detect_topic_hotspots(df, thresholds=thresholds)
+    spikes_df = detect_time_spikes(df, thresholds=thresholds, only_triggered=True)
+
+    triggered_topics = hotspots_df[hotspots_df["level"].isin(["critical", "warning"])]
+    crit_topic_cnt = int((hotspots_df["level"] == "critical").sum())
+    warn_topic_cnt = int((hotspots_df["level"] == "warning").sum())
+
+    conf_series = (
+        pd.to_numeric(df["confidence"], errors="coerce").fillna(0.0)
+        if "confidence" in df.columns
+        else pd.Series(0.0, index=df.index)
+    )
+    likes_series = (
+        pd.to_numeric(df["likes"], errors="coerce").fillna(0)
+        if "likes" in df.columns
+        else pd.Series(0, index=df.index)
+    )
+    urgent_neg_cnt = int(
+        ((df["label"] == "Tiêu cực") & ((conf_series >= 0.80) | (likes_series >= 2))).sum()
+    )
+
+    # Băng rôn trạng thái cửa sổ gần nhất hoặc toàn cục
+    primary_summary = recent_alert if recent_alert.is_triggered else overall_alert
+    render_sentiment_alert_banner(primary_summary, show_actions=True, show_when_normal=True)
+
+    # Hàng KPI giám sát rủi ro
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric(
+        f"🕒 Tiêu cực ({thresholds.recent_window_days} ngày gần nhất)",
+        f"{recent_alert.neg_pct:.1f}%",
+        f"{recent_alert.neg_count:,}/{recent_alert.total_count:,} thảo luận",
+        delta_color="inverse",
+    )
+    m2.metric(
+        "🔥 Chủ đề vượt ngưỡng",
+        f"{len(triggered_topics)}/{len(hotspots_df)}",
+        f"{crit_topic_cnt} khẩn cấp · {warn_topic_cnt} cảnh báo",
+        delta_color="inverse" if len(triggered_topics) > 0 else "off",
+    )
+    m3.metric(
+        "📅 Ngày bùng phát tiêu cực",
+        f"{len(spikes_df)}",
+        f"Ngưỡng >= {thresholds.warning_pct:.0f}% (n >= {thresholds.min_samples})",
+        delta_color="inverse" if len(spikes_df) > 0 else "off",
+    )
+    m4.metric(
+        "⚡ Phản ánh gay gắt / tương tác cao",
+        f"{urgent_neg_cnt:,}",
+        "Tin cậy >= 80% hoặc >= 2 lượt thích",
+        delta_color="inverse" if urgent_neg_cnt > 0 else "off",
+    )
+
+    # Biểu đồ Điểm nóng Chủ đề + Bảng Khuyến nghị Hành động
+    col_chart, col_rec = st.columns([1.15, 1.25])
+
+    with col_chart:
+        st.markdown("##### 🎯 Tỷ lệ tiêu cực theo chủ đề & ngưỡng cảnh báo")
+        if not hotspots_df.empty:
+            chart_df = hotspots_df.sort_values("neg_pct", ascending=True)
+            fig_hot = px.bar(
+                chart_df,
+                x="neg_pct",
+                y="topic",
+                orientation="h",
+                color="status_vn",
+                color_discrete_map=ALERT_LEVEL_COLORS,
+                text="neg_pct",
+                labels={
+                    "neg_pct": "Tỷ lệ tiêu cực (%)",
+                    "topic": "Chủ đề",
+                    "status_vn": "Trạng thái",
+                },
+                hover_data={"neg_count": True, "total": True},
+            )
+            fig_hot.update_traces(texttemplate="%{text:.1f}%", textposition="outside")
+            fig_hot.add_vline(
+                x=thresholds.warning_pct,
+                line_dash="dash",
+                line_color="#F59E0B",
+                annotation_text=f"Cảnh báo ({thresholds.warning_pct:.0f}%)",
+                annotation_position="top",
+            )
+            fig_hot.add_vline(
+                x=thresholds.critical_pct,
+                line_dash="dot",
+                line_color="#DC2626",
+                annotation_text=f"Khẩn cấp ({thresholds.critical_pct:.0f}%)",
+                annotation_position="bottom right",
+            )
+            max_x = max(float(chart_df["neg_pct"].max()) + 12.0, thresholds.critical_pct + 12.0, 55.0)
+            fig_hot.update_layout(
+                paper_bgcolor="rgba(0,0,0,0)",
+                plot_bgcolor="rgba(0,0,0,0)",
+                height=340,
+                xaxis_range=[0, min(105.0, max_x)],
+                margin=dict(t=25, b=15, l=10, r=20),
+                legend_title_text="",
+            )
+            st.plotly_chart(fig_hot, width="stretch", key="alert_hotspot_bar")
+
+    with col_rec:
+        st.markdown("##### 🛠️ Khuyến nghị xử lý cho các đơn vị chức năng")
+        st.dataframe(
+            hotspots_df[["topic", "status_vn", "neg_pct", "neg_count", "total", "recommendation"]],
+            width="stretch",
+            hide_index=True,
+            height=340,
+            key="alert_hotspot_table",
+            column_config={
+                "topic": st.column_config.TextColumn("Chủ đề"),
+                "status_vn": st.column_config.TextColumn("Mức cảnh báo"),
+                "neg_pct": st.column_config.NumberColumn("Tiêu cực (%)", format="%.1f%%"),
+                "neg_count": st.column_config.NumberColumn("Số tiêu cực"),
+                "total": st.column_config.NumberColumn("Tổng bài"),
+                "recommendation": st.column_config.TextColumn("Đề xuất hành động xử lý", width="large"),
+            },
+        )
+
+    # Nhật ký các ngày bùng phát tiêu cực
+    st.markdown("##### 📅 Các ngày bùng phát quan điểm tiêu cực vượt ngưỡng")
+    if spikes_df.empty:
+        st.success(
+            f"Không có ngày nào vượt ngưỡng cảnh báo **{thresholds.warning_pct:.0f}%** "
+            f"(với tối thiểu **{thresholds.min_samples}** thảo luận/ngày)."
+        )
+    else:
+        st.dataframe(
+            spikes_df[["date_display", "status_vn", "neg_pct", "neg_count", "pos_count", "total", "top_topic"]],
+            width="stretch",
+            hide_index=True,
+            height=220,
+            key="alert_spikes_table",
+            column_config={
+                "date_display": st.column_config.TextColumn("Ngày (UTC+7)"),
+                "status_vn": st.column_config.TextColumn("Mức độ"),
+                "neg_pct": st.column_config.NumberColumn("Tỷ lệ tiêu cực", format="%.1f%%"),
+                "neg_count": st.column_config.NumberColumn("Tiêu cực"),
+                "pos_count": st.column_config.NumberColumn("Tích cực"),
+                "total": st.column_config.NumberColumn("Tổng thảo luận"),
+                "top_topic": st.column_config.TextColumn("Chủ đề tiêu cực chính"),
+            },
+        )
+
+    # Danh sách phản ánh tiêu cực cần ưu tiên xử lý + Xuất báo cáo
+    st.markdown("##### 🚨 Danh sách phản ánh tiêu cực cần ưu tiên rà soát")
+    act_col1, act_col2, act_col3 = st.columns([1.5, 1, 1], vertical_alignment="bottom")
+
+    hotspot_topic_names = triggered_topics["topic"].tolist()
+    filter_choices = ["Tất cả phản ánh tiêu cực"]
+    if hotspot_topic_names:
+        filter_choices.append("Chỉ các chủ đề đang vượt ngưỡng")
+    filter_choices.extend(hotspots_df["topic"].tolist())
+
+    with act_col1:
+        chosen_neg_scope = st.selectbox(
+            "Lọc theo phạm vi điểm nóng",
+            filter_choices,
+            key="alert_priority_scope",
+        )
+
+    target_neg_source = df
+    if chosen_neg_scope == "Chỉ các chủ đề đang vượt ngưỡng" and hotspot_topic_names:
+        target_neg_source = df[df["topic"].isin(hotspot_topic_names)]
+    elif chosen_neg_scope not in {"Tất cả phản ánh tiêu cực", "Chỉ các chủ đề đang vượt ngưỡng"}:
+        target_neg_source = df[df["topic"] == chosen_neg_scope]
+
+    priority_neg_df = extract_priority_negative_records(target_neg_source, limit=100)
+
+    with act_col2:
+        export_cols = [
+            c for c in ["time_display", "type", "topic", "content", "confidence", "likes", "priority_score"]
+            if c in priority_neg_df.columns
+        ]
+        csv_bytes = priority_neg_df[export_cols].to_csv(index=False, encoding="utf-8-sig").encode("utf-8-sig")
+        st.download_button(
+            "📥 Xuất DS phản ánh tiêu cực (CSV)",
+            data=csv_bytes,
+            file_name=f"cmc_canh_bao_tieu_cuc_{datetime.now(VN_TZ).strftime('%Y%m%d_%H%M')}.csv",
+            mime="text/csv",
+            width="stretch",
+        )
+
+    with act_col3:
+        if st.button("📝 Lưu biên bản cảnh báo hiện tại", width="stretch"):
+            log_target = primary_summary if primary_summary.is_triggered else evaluate_sentiment_alert(
+                target_neg_source,
+                scope_name=chosen_neg_scope,
+                thresholds=thresholds,
+            )
+            saved_path = record_alert_log(log_target)
+            st.toast(f"Đã ghi nhận vào {saved_path.name}", icon="✅")
+
+    if priority_neg_df.empty:
+        st.info("Không có phản ánh tiêu cực nào trong phạm vi lọc hiện tại.")
+    else:
+        render_clean_table(priority_neg_df, key="table_priority_neg")
+
+    if ALERT_LOG_PATH.exists():
+        with st.expander("📜 Xem lịch sử nhật ký cảnh báo đã ghi nhận"):
+            log_df = pd.read_csv(ALERT_LOG_PATH, encoding="utf-8-sig")
+            st.dataframe(log_df, width="stretch", hide_index=True, key="table_alert_history")
+
+
+def render_tab_live_ai(
+    analyzer: PhoBERTSentimentAnalyzer,
+    enable_alerts: bool = True,
+) -> None:
+    """Tab 4: Phân tích trực tiếp câu bình luận/bài viết bất kỳ của sinh viên."""
     sample_options = [
         "Tự nhập nội dung...",
         "CSVC trường mik xịn sò thực sự, phòng lab máy cấu hình cao học AI mượt lun!",
@@ -443,9 +783,33 @@ def render_tab_live_ai(analyzer: PhoBERTSentimentAnalyzer) -> None:
 
         with st.spinner("Đang phân tích quan điểm..."):
             result = analyzer.predict(user_text)
+            detected_topic = classify_topic(user_text)
 
         badge_color = COLOR_MAP.get(result.label, "#0EA5E9")
         emoji = SENTIMENT_META.get(result.label, {}).get("emoji", "🎯")
+
+        if enable_alerts and result.label == "Tiêu cực":
+            cleaned_plain = analyzer.preprocessor.clean_text(user_text)
+            is_hard_neg, severity, _ = analyzer._detect_hard_negative_signals(
+                cleaned_plain, result.preprocessed_text
+            )
+            rec_action = get_topic_recommendation(detected_topic)
+            if is_hard_neg or result.confidence >= 0.80:
+                st.error(
+                    f"Phát hiện phản ánh **Tiêu cực mức độ cao** thuộc chủ đề **{detected_topic}** "
+                    f"(độ tin cậy **{result.confidence_percent:.1f}%**).\n\n"
+                    f"**Hướng xử lý đề xuất:** {rec_action}",
+                    title="Cảnh báo phản ánh bức xúc cần ưu tiên tiếp nhận",
+                    icon="🚨",
+                )
+            else:
+                st.warning(
+                    f"Nội dung mang sắc thái **Tiêu cực** thuộc chủ đề **{detected_topic}** "
+                    f"(độ tin cậy **{result.confidence_percent:.1f}%**).\n\n"
+                    f"**Hướng xử lý đề xuất:** {rec_action}",
+                    title="Lưu ý phản hồi ý kiến băn khoăn của sinh viên",
+                    icon="⚠️",
+                )
 
         res_col1, res_col2 = st.columns([1.15, 1])
         with res_col1:
@@ -456,7 +820,7 @@ def render_tab_live_ai(analyzer: PhoBERTSentimentAnalyzer) -> None:
                         <header>
                             <h3>{emoji} Kết quả: {result.label}</h3>
                         </header>
-                        <p>Độ tin cậy của dự đoán: <b>{result.confidence_percent:.1f}%</b></p>
+                        <p>Chủ đề: <b>{detected_topic}</b> · Độ tin cậy: <b>{result.confidence_percent:.1f}%</b></p>
                     </div>
                 </article>
                 """,
@@ -489,7 +853,7 @@ def render_tab_live_ai(analyzer: PhoBERTSentimentAnalyzer) -> None:
                 height=210,
                 margin=dict(l=10, r=10, t=10, b=10),
             )
-            st.plotly_chart(fig_prob, use_container_width=True)
+            st.plotly_chart(fig_prob, width="stretch")
 
 
 def main() -> None:
@@ -512,40 +876,121 @@ def main() -> None:
             )
             st.caption(f"Lưu trữ **{len(df):,}** thảo luận · Mới nhất: **{latest_str}**")
 
-        if st.button("🔄 Cập nhật dữ liệu mới", type="primary", use_container_width=True):
+        update_clicked = st.button("🔄 Cập nhật dữ liệu mới", type="primary", width="stretch")
+
+        st.divider()
+        st.markdown("#### 🚨 Cấu hình cảnh báo")
+        enable_alerts = st.toggle("Bật cảnh báo tiêu cực", value=True, key="cfg_enable_alerts")
+        warning_pct = st.slider(
+            "Ngưỡng cảnh báo chú ý (%)",
+            min_value=10,
+            max_value=60,
+            value=25,
+            step=5,
+            disabled=not enable_alerts,
+            help="Phát cảnh báo vàng khi tỷ lệ thảo luận Tiêu cực chạm hoặc vượt mức này.",
+        )
+        min_crit_val = min(warning_pct + 5, 85)
+        default_crit_val = max(40, min_crit_val)
+        critical_pct = st.slider(
+            "Ngưỡng khẩn cấp (%)",
+            min_value=min_crit_val,
+            max_value=90,
+            value=default_crit_val,
+            step=5,
+            disabled=not enable_alerts,
+            help="Phát cảnh báo đỏ khẩn cấp khi tỷ lệ thảo luận Tiêu cực chạm hoặc vượt mức này.",
+        )
+        min_samples = int(
+            st.number_input(
+                "Số thảo luận tối thiểu",
+                min_value=1,
+                max_value=50,
+                value=5,
+                step=1,
+                disabled=not enable_alerts,
+                help="Cần ít nhất bấy nhiêu bài/bình luận để kích hoạt cảnh báo thống kê, tránh nhiễu khi mẫu quá ít.",
+            )
+        )
+
+        thresholds = AlertThresholds(
+            warning_pct=float(warning_pct),
+            critical_pct=float(critical_pct),
+            min_samples=min_samples,
+        )
+
+        if update_clicked:
             with st.spinner("Đang thu thập và phân tích bài viết mới..."):
                 try:
-                    new_count = run_daily_update(analyzer=analyzer)
+                    new_count = run_daily_update(analyzer=analyzer, thresholds=thresholds)
                     load_labeled_dataset.clear()
                     df = load_labeled_dataset(LABELED_DATA_PATH)
                     if new_count > 0:
                         st.success(f"Đã thêm {new_count} thảo luận mới!")
+                        if enable_alerts:
+                            latest_batch_alert = evaluate_sentiment_alert(
+                                df.head(new_count),
+                                scope_name=f"{new_count} thảo luận mới cập nhật",
+                                thresholds=thresholds,
+                            )
+                            if latest_batch_alert.is_triggered:
+                                st.toast(
+                                    f"Cảnh báo: {latest_batch_alert.neg_pct:.1f}% bài mới mang sắc thái tiêu cực!",
+                                    icon="🚨",
+                                )
                     else:
                         st.info("Dữ liệu hiện tại đã là mới nhất.")
                 except Exception as exc:
                     st.error(f"Không thể cập nhật: {exc}")
+
+        if enable_alerts and not df.empty:
+            sidebar_hotspots = detect_topic_hotspots(df, thresholds=thresholds)
+            crit_cnt = int((sidebar_hotspots["level"] == "critical").sum())
+            warn_cnt = int((sidebar_hotspots["level"] == "warning").sum())
+            if crit_cnt > 0:
+                st.error(
+                    f"Phát hiện **{crit_cnt}** chủ đề khẩn cấp & **{warn_cnt}** chủ đề cảnh báo.",
+                    title="Trạng thái: Cần chú ý",
+                    icon="🚨",
+                )
+            elif warn_cnt > 0:
+                st.warning(
+                    f"Có **{warn_cnt}** chủ đề vượt ngưỡng {warning_pct}%.",
+                    title="Trạng thái: Theo dõi",
+                    icon="⚠️",
+                )
+            else:
+                st.success(
+                    "Mọi chủ đề đều dưới ngưỡng cảnh báo.",
+                    title="Trạng thái: Ổn định",
+                    icon="✅",
+                )
 
         st.divider()
         enable_3d = st.toggle("✨ Banner 3D chuyển động", value=True)
 
     inject_theme_and_header(enable_3d_banner=enable_3d)
 
-    tab1, tab2, tab3 = st.tabs(
+    tab1, tab2, tab3, tab4 = st.tabs(
         [
             "📊 Tổng quan",
             "📅 Quan điểm Hôm nay",
+            "🚨 Cảnh báo Tiêu cực",
             "✨ Phân tích Trực tiếp",
         ]
     )
 
     with tab1:
-        render_tab_dashboard(df)
+        render_tab_dashboard(df, thresholds=thresholds, enable_alerts=enable_alerts)
 
     with tab2:
-        render_tab_today_sentiment(df)
+        render_tab_today_sentiment(df, thresholds=thresholds, enable_alerts=enable_alerts)
 
     with tab3:
-        render_tab_live_ai(analyzer)
+        render_tab_alerts(df, thresholds=thresholds)
+
+    with tab4:
+        render_tab_live_ai(analyzer, enable_alerts=enable_alerts)
 
 
 if __name__ == "__main__":

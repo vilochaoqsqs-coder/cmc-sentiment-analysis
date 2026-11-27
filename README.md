@@ -15,10 +15,11 @@ Hệ thống **Lắng nghe & Phân tích Quan điểm Sinh viên Trường Đạ
    - Đối sánh định lượng với mô hình **Baseline (`TF-IDF + Balanced Multinomial Logistic Regression`)** với `SEED = 42` và kiểm định độ đồng thuận gán nhãn thủ công (`Cohen's Kappa = 0.9250`).
 3. **Tự động Cập nhật Dữ liệu Hàng ngày (`23:00 UTC+7`):**
    - Kết nối `Apify Client` (`crawler/daily_pipeline.py`) và chạy ngầm định kỳ bằng `APScheduler` (`scheduler.py`) vào 23:00 mỗi ngày, tự động lọc trùng và gán nhãn bài mới.
-4. **Giao diện Web Dashboard Hiện đại (`app.py`):**
-   - **📊 Tổng quan:** Bộ lọc đa chiều, 4 thẻ KPI, biểu đồ tỷ lệ quan điểm, phân bố theo 6 chủ đề và **biểu đồ xu hướng cảm xúc theo tuần/ngày**.
-   - **📅 Quan điểm Hôm nay:** Tự động quy đổi múi giờ Việt Nam (`UTC+7`) để kết luận xu hướng cảm xúc chủ đạo của sinh viên trong ngày.
-   - **✨ Phân tích Trực tiếp:** Nhập câu bình luận bất kỳ và xem trực tiếp phân bố xác suất 3 lớp cùng văn bản sau chuẩn hóa.
+4. **Giao diện Web Dashboard Hiện đại & Hệ thống Cảnh báo Sớm (`app.py`, `model/alerting.py`):**
+   - **📊 Tổng quan:** Bộ lọc đa chiều, 4 thẻ KPI, tự động phát hiện cảnh báo khi phạm vi lọc hoặc chủ đề con vượt ngưỡng tiêu cực, biểu đồ tỷ lệ quan điểm, phân bố theo 6 chủ đề và **biểu đồ xu hướng cảm xúc theo tuần/ngày**.
+   - **📅 Quan điểm Hôm nay:** Tự động quy đổi múi giờ Việt Nam (`UTC+7`) để kết luận xu hướng cảm xúc chủ đạo và cảnh báo ngay nếu ngày đang xem bùng phát thảo luận tiêu cực.
+   - **🚨 Cảnh báo Tiêu cực (Early Warning System):** Cho phép tùy chỉnh ngưỡng cảnh báo chú ý (`warning`), ngưỡng khẩn cấp (`critical`) và cỡ mẫu tối thiểu (`min_samples`); tự động khoanh vùng **Điểm nóng theo Chủ đề**, **Ngày bùng phát tiêu cực**, đề xuất hành động xử lý cho từng phòng ban chức năng, xuất báo cáo CSV ưu tiên và hỗ trợ thông báo qua Webhook (`ALERT_WEBHOOK_URL`).
+   - **✨ Phân tích Trực tiếp:** Nhập câu bình luận bất kỳ, xem trực tiếp phân bố xác suất 3 lớp, văn bản sau chuẩn hóa và cảnh báo tiếp nhận nếu phản ánh mang tính bức xúc cao.
 
 ---
 

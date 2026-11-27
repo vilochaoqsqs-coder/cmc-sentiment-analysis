@@ -31,6 +31,13 @@ from scripts.extract_json_to_csv import (
     parse_likes,
 )
 from scripts.label_dataset import classify_topic
+from model.alerting import (
+    AlertThresholds,
+    evaluate_recent_window_alert,
+    evaluate_sentiment_alert,
+    record_alert_log,
+    send_webhook_alert,
+)
 from model.preprocess import VietnameseTextPreprocessor, hash_record_id
 from model.sentiment import DEFAULT_MODEL_DIR, PhoBERTSentimentAnalyzer
 
@@ -44,6 +51,7 @@ TEENCODE_PATH = BASE_DIR / "data" / "dictionaries" / "teencode.json"
 def run_daily_update(
     analyzer: Optional[PhoBERTSentimentAnalyzer] = None,
     results_limit: int = 20,
+    thresholds: Optional[AlertThresholds] = None,
 ) -> int:
     load_dotenv(dotenv_path=ENV_PATH, override=True)
     apify_token = os.getenv("APIFY_API_TOKEN", "").strip()
@@ -188,6 +196,29 @@ def run_daily_update(
         updated_df = pd.concat([new_df, existing_df], ignore_index=True)
         updated_df.to_csv(CSV_PATH, index=False, encoding="utf-8-sig")
         print(f"✅ Đã tự động phân tích và thêm {len(new_rows)} bài viết/bình luận mới!")
+
+        alert_cfg = thresholds or AlertThresholds.from_env()
+        batch_alert = evaluate_sentiment_alert(
+            new_df,
+            scope_name=f"Đợt cập nhật mới ({len(new_rows)} thảo luận)",
+            thresholds=alert_cfg,
+        )
+        recent_alert = evaluate_recent_window_alert(updated_df, thresholds=alert_cfg)
+
+        active_alert = batch_alert if batch_alert.is_triggered else (
+            recent_alert if recent_alert.is_triggered else None
+        )
+        if active_alert is not None:
+            icon = "🚨" if active_alert.level == "critical" else "⚠️"
+            print(f"{icon} [{active_alert.title}]")
+            print(f"   ↳ {active_alert.message}")
+            if active_alert.recommended_actions:
+                print(f"   ↳ Khuyến nghị: {active_alert.recommended_actions[0]}")
+            log_file = record_alert_log(active_alert)
+            print(f"   ↳ Đã lưu nhật ký cảnh báo tại: {log_file}")
+            if send_webhook_alert(active_alert):
+                print("   ↳ Đã gửi thông báo cảnh báo qua ALERT_WEBHOOK_URL!")
+
         return len(new_rows)
 
     print("ℹ️ Không có bài viết nào mới để cập nhật.")
